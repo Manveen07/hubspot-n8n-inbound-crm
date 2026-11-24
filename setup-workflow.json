@@ -1,0 +1,90 @@
+{
+ "name": "Inbound lead routing: setup properties (run once)",
+ "nodes": [
+  {
+   "name": "Run once",
+   "type": "n8n-nodes-base.manualTrigger",
+   "typeVersion": 1,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {}
+  },
+  {
+   "name": "Property definitions",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "return [{\"objectType\": \"contacts\", \"def\": {\"name\": \"routed_to\", \"label\": \"Routed to\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"enterprise_ae\", \"value\": \"enterprise_ae\", \"displayOrder\": 0}, {\"label\": \"midmarket_ae\", \"value\": \"midmarket_ae\", \"displayOrder\": 1}, {\"label\": \"smb_ae\", \"value\": \"smb_ae\", \"displayOrder\": 2}, {\"label\": \"sdr\", \"value\": \"sdr\", \"displayOrder\": 3}, {\"label\": \"partnerships\", \"value\": \"partnerships\", \"displayOrder\": 4}, {\"label\": \"nurture\", \"value\": \"nurture\", \"displayOrder\": 5}, {\"label\": \"disqualified\", \"value\": \"disqualified\", \"displayOrder\": 6}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"lead_score\", \"label\": \"Lead score\", \"type\": \"number\", \"fieldType\": \"number\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"routing_reason\", \"label\": \"Routing reason\", \"type\": \"string\", \"fieldType\": \"textarea\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"last_submission_id\", \"label\": \"Last form submission ID\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"first_touch_source\", \"label\": \"First touch source\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"first_touch_medium\", \"label\": \"First touch medium\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"first_touch_campaign\", \"label\": \"First touch campaign\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"first_touch_at\", \"label\": \"First touch date\", \"type\": \"datetime\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"last_touch_source\", \"label\": \"Last touch source\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"last_touch_medium\", \"label\": \"Last touch medium\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"last_touch_campaign\", \"label\": \"Last touch campaign\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"last_touch_at\", \"label\": \"Last touch date\", \"type\": \"datetime\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"minutes_to_first_touch\", \"label\": \"Minutes to first touch\", \"description\": \"Minutes from the routing task being opened (the form submission) to a rep completing it. Written by the SLA watchdog.\", \"type\": \"number\", \"fieldType\": \"number\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"rep_decision\", \"label\": \"Rep decision\", \"description\": \"accept or reject, written by the rep decision workflow. The latest decision wins.\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"accept\", \"value\": \"accept\", \"displayOrder\": 0}, {\"label\": \"reject\", \"value\": \"reject\", \"displayOrder\": 1}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"rejection_reason\", \"label\": \"Rejection reason\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"not_the_buyer\", \"value\": \"not_the_buyer\", \"displayOrder\": 0}, {\"label\": \"no_budget\", \"value\": \"no_budget\", \"displayOrder\": 1}, {\"label\": \"bad_timing\", \"value\": \"bad_timing\", \"displayOrder\": 2}, {\"label\": \"too_small\", \"value\": \"too_small\", \"displayOrder\": 3}, {\"label\": \"duplicate\", \"value\": \"duplicate\", \"displayOrder\": 4}, {\"label\": \"spam_or_competitor\", \"value\": \"spam_or_competitor\", \"displayOrder\": 5}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"accepted_at\", \"label\": \"Accepted at\", \"type\": \"datetime\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"rejected_at\", \"label\": \"Rejected at\", \"type\": \"datetime\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"recycle_date\", \"label\": \"Recycle date\", \"description\": \"When a lead rejected to nurture is due to be looked at again.\", \"type\": \"date\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"decision_queue\", \"label\": \"Decision queue\", \"description\": \"The queue the lead was in when the rep accepted or rejected it.\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"enterprise_ae\", \"value\": \"enterprise_ae\", \"displayOrder\": 0}, {\"label\": \"midmarket_ae\", \"value\": \"midmarket_ae\", \"displayOrder\": 1}, {\"label\": \"smb_ae\", \"value\": \"smb_ae\", \"displayOrder\": 2}, {\"label\": \"sdr\", \"value\": \"sdr\", \"displayOrder\": 3}, {\"label\": \"partnerships\", \"value\": \"partnerships\", \"displayOrder\": 4}, {\"label\": \"nurture\", \"value\": \"nurture\", \"displayOrder\": 5}, {\"label\": \"disqualified\", \"value\": \"disqualified\", \"displayOrder\": 6}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"decision_note\", \"label\": \"Decision note\", \"type\": \"string\", \"fieldType\": \"textarea\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"title_seniority\", \"label\": \"Seniority (from title)\", \"description\": \"Mapped from the job title by the nightly data-hygiene job.\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"exec\", \"value\": \"exec\", \"displayOrder\": 0}, {\"label\": \"vp\", \"value\": \"vp\", \"displayOrder\": 1}, {\"label\": \"director\", \"value\": \"director\", \"displayOrder\": 2}, {\"label\": \"manager\", \"value\": \"manager\", \"displayOrder\": 3}, {\"label\": \"ic\", \"value\": \"ic\", \"displayOrder\": 4}, {\"label\": \"student\", \"value\": \"student\", \"displayOrder\": 5}, {\"label\": \"unknown\", \"value\": \"unknown\", \"displayOrder\": 6}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"title_function\", \"label\": \"Function (from title)\", \"description\": \"Mapped from the job title by the nightly data-hygiene job.\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"contactinformation\", \"options\": [{\"label\": \"sales\", \"value\": \"sales\", \"displayOrder\": 0}, {\"label\": \"marketing\", \"value\": \"marketing\", \"displayOrder\": 1}, {\"label\": \"revops-ops\", \"value\": \"revops-ops\", \"displayOrder\": 2}, {\"label\": \"it\", \"value\": \"it\", \"displayOrder\": 3}, {\"label\": \"finance\", \"value\": \"finance\", \"displayOrder\": 4}, {\"label\": \"founder\", \"value\": \"founder\", \"displayOrder\": 5}, {\"label\": \"other\", \"value\": \"other\", \"displayOrder\": 6}]}}, {\"objectType\": \"contacts\", \"def\": {\"name\": \"recycled_at\", \"label\": \"Recycled at\", \"description\": \"When the data-hygiene job moved this lead from nurture back to sdr on its recycle date.\", \"type\": \"datetime\", \"fieldType\": \"date\", \"groupName\": \"contactinformation\"}}, {\"objectType\": \"companies\", \"def\": {\"name\": \"account_queue\", \"label\": \"Account queue\", \"type\": \"enumeration\", \"fieldType\": \"select\", \"groupName\": \"companyinformation\", \"options\": [{\"label\": \"enterprise_ae\", \"value\": \"enterprise_ae\", \"displayOrder\": 0}, {\"label\": \"midmarket_ae\", \"value\": \"midmarket_ae\", \"displayOrder\": 1}, {\"label\": \"smb_ae\", \"value\": \"smb_ae\", \"displayOrder\": 2}]}}].map(p => ({ json: p }));"
+   }
+  },
+  {
+   "name": "Create property",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    440,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "={{ 'https://api.hubapi.com/crm/v3/properties/' + $json.objectType }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.def) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Run once": {
+   "main": [
+    [
+     {
+      "node": "Property definitions",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Property definitions": {
+   "main": [
+    [
+     {
+      "node": "Create property",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

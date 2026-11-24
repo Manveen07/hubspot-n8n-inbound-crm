@@ -1,0 +1,4805 @@
+{
+ "ran_at": "2026-11-24T03:52:39.331Z",
+ "replay_file": "replay-live-2026-11-24.json",
+ "ids": {
+  "L01": "606615855831",
+  "L02": "606391863028",
+  "L03": "606391863032",
+  "L04": "606619632337",
+  "L05": "606395465409",
+  "L06": "606474231537",
+  "L07": "606626766532",
+  "L08": "606388276958",
+  "L09": "606490640068",
+  "L10": "606490640080",
+  "L11": "606388276973",
+  "L12": "606619633345",
+  "L13": "606497849059",
+  "L14": "606628703948",
+  "L15": "606619633355",
+  "L16": "606621276863",
+  "L17": "606384847583",
+  "L18": "606626766580",
+  "L19": "606874656487",
+  "L20": "606488656594",
+  "H01": "606497852142",
+  "H02": "606384852670",
+  "H03": "606490644216",
+  "H04": "606509626054",
+  "H05": "606485064384",
+  "H06": "606846557937",
+  "H07": "606495909595"
+ },
+ "leads": {
+  "H01": {
+   "http": 200,
+   "queue": "midmarket_ae",
+   "score": 60,
+   "reasons": [
+    "fit 35 (size 140, individual, buyer function)",
+    "intent 25 (demo form)",
+    "midmarket, high intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606497852142",
+   "company_action": "create",
+   "company_id": "374138553048",
+   "company_matches": 0,
+   "deal_id": "375919979216",
+   "open_deals": 0,
+   "task_id": "430253049547",
+   "touch": {
+    "first_touch_source": "linkedin",
+    "first_touch_medium": "paid_social",
+    "first_touch_campaign": "kestrel_test",
+    "first_touch_at": "2026-11-24T03:51:21.214Z",
+    "last_touch_source": "linkedin",
+    "last_touch_medium": "paid_social",
+    "last_touch_campaign": "kestrel_test",
+    "last_touch_at": "2026-11-24T03:51:21.214Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H02": {
+   "http": 200,
+   "queue": "midmarket_ae",
+   "score": 70,
+   "reasons": [
+    "fit 50 (size 140, exec)",
+    "intent 20 (pricing page)",
+    "midmarket, high intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606384852670",
+   "company_action": "create",
+   "company_id": "374048034520",
+   "company_matches": 0,
+   "deal_id": "375886134986",
+   "open_deals": 0,
+   "task_id": "430209272519",
+   "touch": {
+    "first_touch_source": "google",
+    "first_touch_medium": "cpc",
+    "first_touch_campaign": "pricing",
+    "first_touch_at": "2026-11-24T03:51:21.072Z",
+    "last_touch_source": "google",
+    "last_touch_medium": "cpc",
+    "last_touch_campaign": "pricing",
+    "last_touch_at": "2026-11-24T03:51:21.072Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H03": {
+   "http": 200,
+   "queue": "nurture",
+   "score": 50,
+   "reasons": [
+    "fit 40 (size 60, exec)",
+    "intent 10 (webinar)",
+    "small company, low intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606490644216",
+   "company_action": "create",
+   "company_id": "374398865124",
+   "company_matches": 0,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "first_touch_source": "direct",
+    "first_touch_medium": "",
+    "first_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:51:27.008Z",
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:51:27.008Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H04": {
+   "http": 200,
+   "queue": "midmarket_ae",
+   "score": 60,
+   "reasons": [
+    "fit 35 (size 300, individual, buyer function)",
+    "intent 25 (contact form, said \"evaluating\")",
+    "midmarket, high intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606509626054",
+   "company_action": "create",
+   "company_id": "374147513057",
+   "company_matches": 0,
+   "deal_id": "375875277527",
+   "open_deals": 0,
+   "task_id": "430186440415",
+   "touch": {
+    "first_touch_source": "direct",
+    "first_touch_medium": "",
+    "first_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:51:30.535Z",
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:51:30.535Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H05": {
+   "http": 200,
+   "queue": "nurture",
+   "score": 15,
+   "reasons": [
+    "fit 13 (size 8, individual)",
+    "intent 2 (newsletter)",
+    "small company, low intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606485064384",
+   "company_action": "create",
+   "company_id": "374147513059",
+   "company_matches": 0,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "first_touch_source": "email",
+    "first_touch_medium": "email",
+    "first_touch_campaign": "weekly_digest",
+    "first_touch_at": "2026-11-24T03:51:35.532Z",
+    "last_touch_source": "email",
+    "last_touch_medium": "email",
+    "last_touch_campaign": "weekly_digest",
+    "last_touch_at": "2026-11-24T03:51:35.532Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H06": {
+   "http": 200,
+   "queue": "sdr",
+   "score": 55,
+   "reasons": [
+    "fit 50 (size 1200, director)",
+    "intent 5 (content download)",
+    "enterprise, low intent, SDR qualifies first"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606846557937",
+   "company_action": "create",
+   "company_id": "374025721548",
+   "company_matches": 0,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": "430598388440",
+   "touch": {
+    "first_touch_source": "direct",
+    "first_touch_medium": "",
+    "first_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:51:39.033Z",
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:51:39.033Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  },
+  "H07": {
+   "http": 200,
+   "queue": "nurture",
+   "score": 50,
+   "reasons": [
+    "fit 40 (size 45, exec)",
+    "intent 10 (contact form)",
+    "small company, low intent"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606495909595",
+   "company_action": "create",
+   "company_id": "374048034539",
+   "company_matches": 0,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "first_touch_source": "direct",
+    "first_touch_medium": "",
+    "first_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:51:43.245Z",
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:51:43.245Z"
+   },
+   "first_touch_written": true,
+   "stored_touch": null
+  }
+ },
+ "rejects": {
+  "L05": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (bad_timing): smb_ae -> nurture",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606395465409",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:51:46.758Z",
+     "rejection_reason": "bad_timing",
+     "decision_queue": "smb_ae",
+     "decision_note": "hygiene live check: bad_timing",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-02-22"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375875276519",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "bad_timing: hygiene live check: bad_timing",
+      "closedate": "2026-11-24T03:51:46.758Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430186431209",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"\nRep decision: reject (bad_timing) (2026-11-24T03:51:46.758Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606395465409",
+   "stored": {
+    "contact": {
+     "id": "606395465409",
+     "accepted_at": null,
+     "company": "BrightPath Learning",
+     "createdate": "2026-11-24T03:47:29.216Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "hannah@brightpath-edu.example.com",
+     "firstname": "Hannah",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606395465409",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:50:19.596Z",
+     "lastname": "Okafor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375875276519",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T03:47:28.208Z",
+      "createdate": "2026-11-24T03:47:30.450Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:48:36.989Z",
+      "hs_object_id": "375875276519",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430186431209",
+      "hs_createdate": "2026-11-24T03:47:31.154Z",
+      "hs_lastmodifieddate": "2026-11-24T03:47:32.296Z",
+      "hs_object_id": "430186431209",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T07:47:28.208Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375875276519"
+    ],
+    "tasks_completed": [
+     "430186431209"
+    ],
+    "task_created": null
+   }
+  },
+  "L12": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (no_budget): smb_ae -> nurture",
+   "decision": "reject",
+   "reason": "no_budget",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606619633345",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:51:50.177Z",
+     "rejection_reason": "no_budget",
+     "decision_queue": "smb_ae",
+     "decision_note": "hygiene live check: no_budget",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-05-23"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375921764029",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "no_budget: hygiene live check: no_budget",
+      "closedate": "2026-11-24T03:51:50.177Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430254438090",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"\nRep decision: reject (no_budget) (2026-11-24T03:51:50.177Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606619633345",
+   "stored": {
+    "contact": {
+     "id": "606619633345",
+     "accepted_at": null,
+     "company": "PixelCrate",
+     "createdate": "2026-11-24T03:47:59.123Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "ben@pixelcrate.example.com",
+     "firstname": "Ben",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606619633345",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:50:47.209Z",
+     "lastname": "Taylor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375921764029",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T03:47:57.972Z",
+      "createdate": "2026-11-24T03:48:00.368Z",
+      "dealname": "PixelCrate: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:49:07.306Z",
+      "hs_object_id": "375921764029",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430254438090",
+      "hs_createdate": "2026-11-24T03:48:01.109Z",
+      "hs_lastmodifieddate": "2026-11-24T03:48:02.944Z",
+      "hs_object_id": "430254438090",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+      "hs_timestamp": "2026-11-24T07:47:57.972Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375921764029"
+    ],
+    "tasks_completed": [
+     "430254438090"
+    ],
+    "task_created": null
+   }
+  },
+  "L14": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (spam_or_competitor): midmarket_ae -> disqualified",
+   "decision": "reject",
+   "reason": "spam_or_competitor",
+   "from": "midmarket_ae",
+   "to": "disqualified",
+   "contact_update": {
+    "id": "606628703948",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:51:53.485Z",
+     "rejection_reason": "spam_or_competitor",
+     "decision_queue": "midmarket_ae",
+     "decision_note": "hygiene live check: spam_or_competitor",
+     "routed_to": "disqualified",
+     "hs_lead_status": "UNQUALIFIED"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375903755975",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "spam_or_competitor: hygiene live check: spam_or_competitor",
+      "closedate": "2026-11-24T03:51:53.485Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430247296698",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 90 (fit 50, intent 40).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Hiring 10 SDRs in Q1, need routing live before they start.\"\nRep decision: reject (spam_or_competitor) (2026-11-24T03:51:53.485Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606628703948",
+   "stored": {
+    "contact": {
+     "id": "606628703948",
+     "accepted_at": null,
+     "company": "OrbitPay",
+     "createdate": "2026-11-24T03:48:14.586Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "ravi@orbitpay.example.com",
+     "firstname": "Ravi",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606628703948",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:50:54.901Z",
+     "lastname": "Shah",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "midmarket_ae"
+    },
+    "deals": [
+     {
+      "id": "375903755975",
+      "amount": "18000",
+      "closed_lost_reason": null,
+      "closedate": "2027-01-08T03:48:10.669Z",
+      "createdate": "2026-11-24T03:48:15.807Z",
+      "dealname": "OrbitPay: inbound (midmarket)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:49:24.151Z",
+      "hs_object_id": "375903755975",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430247296698",
+      "hs_createdate": "2026-11-24T03:48:16.540Z",
+      "hs_lastmodifieddate": "2026-11-24T03:48:17.916Z",
+      "hs_object_id": "430247296698",
+      "hs_task_body": "Score 90 (fit 50, intent 40).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Hiring 10 SDRs in Q1, need routing live before they start.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[midmarket_ae] First touch: Ravi Shah, OrbitPay",
+      "hs_timestamp": "2026-11-24T04:48:10.669Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375903755975"
+    ],
+    "tasks_completed": [
+     "430247296698"
+    ],
+    "task_created": null
+   }
+  },
+  "L15": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (not_the_buyer): midmarket_ae -> sdr",
+   "decision": "reject",
+   "reason": "not_the_buyer",
+   "from": "midmarket_ae",
+   "to": "sdr",
+   "contact_update": {
+    "id": "606619633355",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:51:56.916Z",
+     "rejection_reason": "not_the_buyer",
+     "decision_queue": "midmarket_ae",
+     "decision_note": "hygiene live check: not_the_buyer",
+     "routed_to": "sdr",
+     "hs_lead_status": "OPEN"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375895115454",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "not_the_buyer: hygiene live check: not_the_buyer",
+      "closedate": "2026-11-24T03:51:56.916Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430270631616",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 70 (fit 45, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Our reps fight over who owns inbound leads. Fix that?\"\nRep decision: reject (not_the_buyer) (2026-11-24T03:51:56.916Z)."
+     }
+    }
+   ],
+   "new_task": {
+    "hs_timestamp": "2026-11-25T03:51:56.916Z",
+    "hs_task_subject": "[sdr] First touch: Nina Kowalski, Vistula Logistics",
+    "hs_task_body": "Rejected by midmarket_ae: not_the_buyer (2026-11-24T03:51:56.916Z).\nRep's note: \"hygiene live check: not_the_buyer\"\nFind the buyer at this company.",
+    "hs_task_status": "NOT_STARTED",
+    "hs_task_priority": "MEDIUM",
+    "hs_task_type": "TODO",
+    "hubspot_owner_id": "104848122"
+   },
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606619633355",
+   "stored": {
+    "contact": {
+     "id": "606619633355",
+     "accepted_at": null,
+     "company": "Vistula Logistics",
+     "createdate": "2026-11-24T03:48:19.965Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "nina@vistula-logistics.example.com",
+     "firstname": "Nina",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606619633355",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:50:58.687Z",
+     "lastname": "Kowalski",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "midmarket_ae"
+    },
+    "deals": [
+     {
+      "id": "375895115454",
+      "amount": "18000",
+      "closed_lost_reason": null,
+      "closedate": "2027-01-08T03:48:18.959Z",
+      "createdate": "2026-11-24T03:48:21.273Z",
+      "dealname": "Vistula Logistics: inbound (midmarket)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:49:28.355Z",
+      "hs_object_id": "375895115454",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430270631616",
+      "hs_createdate": "2026-11-24T03:48:21.989Z",
+      "hs_lastmodifieddate": "2026-11-24T03:48:23.301Z",
+      "hs_object_id": "430270631616",
+      "hs_task_body": "Score 70 (fit 45, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Our reps fight over who owns inbound leads. Fix that?\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[midmarket_ae] First touch: Nina Kowalski, Vistula Logistics",
+      "hs_timestamp": "2026-11-24T04:48:18.959Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375895115454"
+    ],
+    "tasks_completed": [
+     "430270631616"
+    ],
+    "task_created": "430254444235"
+   }
+  },
+  "L10": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (too_small): midmarket_ae -> nurture",
+   "decision": "reject",
+   "reason": "too_small",
+   "from": "midmarket_ae",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606490640080",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:52:01.078Z",
+     "rejection_reason": "too_small",
+     "decision_queue": "midmarket_ae",
+     "decision_note": "hygiene live check: too_small",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-05-23"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375864487640",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "too_small: hygiene live check: too_small",
+      "closedate": "2026-11-24T03:52:01.078Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430184442583",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 67 (fit 42, intent 25).\nWhy this queue: midmarket, high intent.\nNo message on the form.\nRep decision: reject (too_small) (2026-11-24T03:52:01.078Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606490640080",
+   "stored": {
+    "contact": {
+     "id": "606490640080",
+     "accepted_at": null,
+     "company": "Kraftwerk Tools",
+     "createdate": "2026-11-24T03:47:48.707Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "jonas@kraftwerk-tools.example.com",
+     "firstname": "Jonas",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606490640080",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:50:39.580Z",
+     "lastname": "Weber",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "midmarket_ae"
+    },
+    "deals": [
+     {
+      "id": "375864487640",
+      "amount": "18000",
+      "closed_lost_reason": null,
+      "closedate": "2027-01-08T03:47:47.029Z",
+      "createdate": "2026-11-24T03:47:49.948Z",
+      "dealname": "Kraftwerk Tools: inbound (midmarket)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:48:57.190Z",
+      "hs_object_id": "375864487640",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430184442583",
+      "hs_createdate": "2026-11-24T03:47:50.618Z",
+      "hs_lastmodifieddate": "2026-11-24T03:47:51.798Z",
+      "hs_object_id": "430184442583",
+      "hs_task_body": "Score 67 (fit 42, intent 25).\nWhy this queue: midmarket, high intent.\nNo message on the form.",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[midmarket_ae] First touch: Jonas Weber, Kraftwerk Tools",
+      "hs_timestamp": "2026-11-24T04:47:47.030Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375864487640"
+    ],
+    "tasks_completed": [
+     "430184442583"
+    ],
+    "task_created": null
+   }
+  }
+ },
+ "resubmits": {
+  "L05_calm": {
+   "http": 200,
+   "queue": "nurture",
+   "score": 65,
+   "reasons": [
+    "fit 40 (size 95, director, buyer function)",
+    "intent 25 (demo form)",
+    "rejected by a rep (bad_timing): stays in nurture until the recycle date 2027-02-22"
+   ],
+   "held": true,
+   "duplicate": false,
+   "contact_id": "606395465409",
+   "company_action": "link",
+   "company_id": "374078614209",
+   "company_matches": 1,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:52:20.712Z"
+   },
+   "first_touch_written": false,
+   "stored_touch": {
+    "first_touch_source": "direct",
+    "last_touch_source": "meta",
+    "first_touch_medium": null,
+    "last_touch_medium": "paid_social",
+    "first_touch_campaign": null,
+    "last_touch_campaign": "lookalike_nov",
+    "first_touch_at": "2026-11-24T03:47:28.208Z",
+    "last_touch_at": "2026-11-24T03:50:19.170Z"
+   }
+  },
+  "L12": {
+   "http": 200,
+   "queue": "nurture",
+   "score": 75,
+   "reasons": [
+    "fit 40 (size 25, exec)",
+    "intent 35 (pricing page, said \"Ready to buy\")",
+    "rejected by a rep (no_budget): stays in nurture until the recycle date 2027-05-23"
+   ],
+   "held": true,
+   "duplicate": false,
+   "contact_id": "606619633345",
+   "company_action": "link",
+   "company_id": "374142155511",
+   "company_matches": 1,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "last_touch_source": "meta",
+    "last_touch_medium": "paid_social",
+    "last_touch_campaign": "smb_retarget",
+    "last_touch_at": "2026-11-24T03:52:24.582Z"
+   },
+   "first_touch_written": false,
+   "stored_touch": {
+    "first_touch_source": "meta",
+    "last_touch_source": "bing",
+    "first_touch_medium": "paid_social",
+    "last_touch_medium": "cpc",
+    "first_touch_campaign": "smb_retarget",
+    "last_touch_campaign": "brand",
+    "first_touch_at": "2026-11-24T03:47:57.972Z",
+    "last_touch_at": "2026-11-24T03:50:46.778Z"
+   }
+  },
+  "L14": {
+   "http": 200,
+   "queue": "disqualified",
+   "score": 90,
+   "reasons": [
+    "fit 50 (size 600, director, buyer function)",
+    "intent 40 (demo form, said \"Need a call\")",
+    "rejected by a rep (spam_or_competitor): stays in disqualified"
+   ],
+   "held": true,
+   "duplicate": false,
+   "contact_id": "606628703948",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 1,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "last_touch_source": "linkedin",
+    "last_touch_medium": "",
+    "last_touch_campaign": "q1_sdr_hiring",
+    "last_touch_at": "2026-11-24T03:52:28.378Z"
+   },
+   "first_touch_written": false,
+   "stored_touch": {
+    "first_touch_source": "linkedin",
+    "last_touch_source": "other",
+    "first_touch_medium": null,
+    "last_touch_medium": null,
+    "first_touch_campaign": "q1_sdr_hiring",
+    "last_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:48:10.669Z",
+    "last_touch_at": "2026-11-24T03:50:54.526Z"
+   }
+  },
+  "L15": {
+   "http": 200,
+   "queue": "sdr",
+   "score": 85,
+   "reasons": [
+    "fit 45 (size 280, director)",
+    "intent 40 (demo form, said \"Evaluating\")",
+    "rejected by a rep (not_the_buyer): stays in sdr"
+   ],
+   "held": true,
+   "duplicate": false,
+   "contact_id": "606619633355",
+   "company_action": "link",
+   "company_id": "374416836296",
+   "company_matches": 1,
+   "deal_id": null,
+   "open_deals": 0,
+   "task_id": null,
+   "touch": {
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:52:32.382Z"
+   },
+   "first_touch_written": false,
+   "stored_touch": {
+    "first_touch_source": "direct",
+    "last_touch_source": "direct",
+    "first_touch_medium": null,
+    "last_touch_medium": null,
+    "first_touch_campaign": null,
+    "last_touch_campaign": null,
+    "first_touch_at": "2026-11-24T03:48:18.959Z",
+    "last_touch_at": "2026-11-24T03:50:58.267Z"
+   }
+  },
+  "L05_hot": {
+   "http": 200,
+   "queue": "smb_ae",
+   "score": 80,
+   "reasons": [
+    "fit 40 (size 95, director, buyer function)",
+    "intent 40 (demo form, said \"need a call\")",
+    "company already owned by this queue",
+    "bad_timing rejection lifted: buying signal in the new form"
+   ],
+   "held": false,
+   "duplicate": false,
+   "contact_id": "606395465409",
+   "company_action": "link",
+   "company_id": "374078614209",
+   "company_matches": 1,
+   "deal_id": "376186097377",
+   "open_deals": 0,
+   "task_id": "430198834910",
+   "touch": {
+    "last_touch_source": "direct",
+    "last_touch_medium": "",
+    "last_touch_campaign": "",
+    "last_touch_at": "2026-11-24T03:52:36.387Z"
+   },
+   "first_touch_written": false,
+   "stored_touch": {
+    "first_touch_source": "direct",
+    "last_touch_source": "direct",
+    "first_touch_medium": null,
+    "last_touch_medium": "",
+    "first_touch_campaign": null,
+    "last_touch_campaign": "",
+    "first_touch_at": "2026-11-24T03:47:28.208Z",
+    "last_touch_at": "2026-11-24T03:52:20.712Z"
+   }
+  }
+ },
+ "seed": {
+  "seed": {
+   "duplicates": [
+    {
+     "domain": "northwind-freight.example.com",
+     "contact_id": "606615855831"
+    },
+    {
+     "domain": "lumen-health.example.com",
+     "contact_id": "606874656487"
+    }
+   ],
+   "contacts": [
+    {
+     "id": "606615855831",
+     "properties": {
+      "country": "usa"
+     }
+    },
+    {
+     "id": "606626766532",
+     "properties": {
+      "country": " sweden"
+     }
+    },
+    {
+     "id": "606388276973",
+     "properties": {
+      "country": "Nigeria"
+     }
+    },
+    {
+     "id": "606490640068",
+     "properties": {
+      "first_touch_source": ""
+     }
+    },
+    {
+     "id": "606490640080",
+     "properties": {
+      "recycle_date": "2026-11-23"
+     }
+    }
+   ]
+  }
+ },
+ "yesterday": "2026-11-23",
+ "check": {
+  "ran_at": "2026-11-24T03:54:18.250Z",
+  "execution_ids": {
+   "seed": "244310",
+   "h1": "244317",
+   "h2": "244318"
+  },
+  "raced": true,
+  "checks": {
+   "prep: 7 messy leads posted, all 200, queue + score = offline route()": true,
+   "prep: country cleaned at the door (United Kingdom, uk -> GB; usa -> US; Deutschland -> DE); Europe left for the report": true,
+   "prep: 5 rejects answered 200 and moved the lead (bad_timing, no_budget, too_small -> nurture; spam -> disqualified; not_the_buyer -> sdr)": true,
+   "rejected lead + high-intent form: L05_calm, L12, L14, L15 stay where the reject put them; 0 AE queues, 0 tasks, 0 deals": true,
+   "bad_timing + a buying signal: L05 back to smb_ae (its company's owner) with a first-touch task": true,
+   "3 hygiene runs: manual executions of the hygiene workflow, all succeeded; workflow inactive (nightly schedule off)": true,
+   "seed: 2 HubSpot-style copies made, 5 contacts set": true,
+   "titles: seniority + function in HubSpot = my labels for 27/27": true,
+   "countries: usa -> US, sweden -> SE, Nigeria -> NG; the other 24 unchanged": true,
+   "countries: Europe is not written, and is listed as unknown": true,
+   "duplicates found = kestrel-analytics.example.com, lumen-health.example.com, northwind-freight.example.com (L06, L08, L20's HubSpot-made companies are one per domain, not duplicates)": true,
+   "merge: all safe, kept the oldest, archived the copies; 1 company per demo domain remains": true,
+   "merge: 26/26 contacts with a company still linked, to the kept one; 1 deals moved": true,
+   "missing-field report (demo contacts): first_touch_source 1, jobtitle 2, country 1, every other field 0": true,
+   "missing-field report: the run's counts = my recount of what HubSpot holds": true,
+   "recycle: L10 (too_small, recycle date yesterday) -> sdr, OPEN, recycle date cleared, recycled_at set, 1 open [sdr] first-touch task": true,
+   "recycle: L12 (no_budget, recycle date not reached) left in nurture with its date": true,
+   "held leads after the runs: L12 nurture, L14 disqualified, L15 sdr, L05 smb_ae": true,
+   "run again: 0 changes (0 contact or company writes, 0 merges, 0 recycles, 0 tasks)": true,
+   "every hygiene run left one summary line": true
+  },
+  "misses": {
+   "titleMiss": [],
+   "countryMiss": []
+  },
+  "runs": {
+   "seed": {
+    "workflowId": "INBOUND_WF_HYGIENE_ID",
+    "status": "success",
+    "mode": "manual",
+    "out": {
+     "mode": "seed",
+     "summary": "Data hygiene test seed: 2 duplicate companies made, 5 contacts set",
+     "seeded_companies": [
+      {
+       "id": "374023918289",
+       "domain": "northwind-freight.example.com"
+      },
+      {
+       "id": "374023918288",
+       "domain": "lumen-health.example.com"
+      }
+     ],
+     "seeded_contacts": [
+      "606490640080",
+      "606388276973",
+      "606615855831",
+      "606626766532",
+      "606490640068"
+     ]
+    }
+   },
+   "h1": {
+    "workflowId": "INBOUND_WF_HYGIENE_ID",
+    "status": "success",
+    "mode": "manual",
+    "out": {
+     "mode": "clean",
+     "now": "2026-11-24T03:53:13.523Z",
+     "write": true,
+     "truncated": {
+      "contacts": false,
+      "tasks": false,
+      "companies": false
+     },
+     "contact_updates": [
+      {
+       "id": "606388276958",
+       "properties": {
+        "title_seniority": "student",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606495909595",
+       "properties": {
+        "title_seniority": "exec",
+        "title_function": "finance"
+       }
+      },
+      {
+       "id": "606628703948",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "sales"
+       }
+      },
+      {
+       "id": "606490644216",
+       "properties": {
+        "title_seniority": "vp",
+        "title_function": "marketing"
+       }
+      },
+      {
+       "id": "606619632337",
+       "properties": {
+        "title_seniority": "exec",
+        "title_function": "founder"
+       }
+      },
+      {
+       "id": "606626766532",
+       "properties": {
+        "title_seniority": "manager",
+        "title_function": "revops-ops",
+        "country": "SE"
+       }
+      },
+      {
+       "id": "606509626054",
+       "properties": {
+        "title_seniority": "ic",
+        "title_function": "sales"
+       }
+      },
+      {
+       "id": "606485064384",
+       "properties": {
+        "title_seniority": "unknown",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606626766580",
+       "properties": {
+        "title_seniority": "ic",
+        "title_function": "marketing"
+       }
+      },
+      {
+       "id": "606490640080",
+       "properties": {
+        "title_seniority": "manager",
+        "title_function": "sales",
+        "routed_to": "sdr",
+        "recycle_date": "",
+        "recycled_at": "2026-11-24T03:53:13.523Z",
+        "hs_lead_status": "OPEN",
+        "routing_reason": "recycled from nurture 2026-11-24 (recycle date 2026-11-23; rejected by midmarket_ae: too_small): SDR re-qualifies"
+       }
+      },
+      {
+       "id": "606497849059",
+       "properties": {
+        "title_seniority": "manager",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606388276973",
+       "properties": {
+        "title_seniority": "manager",
+        "title_function": "it",
+        "country": "NG"
+       }
+      },
+      {
+       "id": "606384847583",
+       "properties": {
+        "title_seniority": "manager",
+        "title_function": "revops-ops"
+       }
+      },
+      {
+       "id": "606474231537",
+       "properties": {
+        "title_seniority": "ic",
+        "title_function": "sales"
+       }
+      },
+      {
+       "id": "606874656487",
+       "properties": {
+        "title_seniority": "ic",
+        "title_function": "revops-ops"
+       }
+      },
+      {
+       "id": "606846557937",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "it"
+       }
+      },
+      {
+       "id": "606615855831",
+       "properties": {
+        "title_seniority": "vp",
+        "title_function": "sales",
+        "country": "US"
+       }
+      },
+      {
+       "id": "606619633355",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "revops-ops"
+       }
+      },
+      {
+       "id": "606395465409",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "marketing"
+       }
+      },
+      {
+       "id": "606490640068",
+       "properties": {
+        "title_seniority": "exec",
+        "title_function": "sales"
+       }
+      },
+      {
+       "id": "606497852142",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "revops-ops"
+       }
+      },
+      {
+       "id": "606384852670",
+       "properties": {
+        "title_seniority": "exec",
+        "title_function": "founder"
+       }
+      },
+      {
+       "id": "606391863032",
+       "properties": {
+        "title_seniority": "director",
+        "title_function": "revops-ops"
+       }
+      },
+      {
+       "id": "606391863028",
+       "properties": {
+        "title_seniority": "unknown",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606621276863",
+       "properties": {
+        "title_seniority": "ic",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606488656594",
+       "properties": {
+        "title_seniority": "unknown",
+        "title_function": "other"
+       }
+      },
+      {
+       "id": "606619633345",
+       "properties": {
+        "title_seniority": "exec",
+        "title_function": "founder"
+       }
+      }
+     ],
+     "company_updates": [],
+     "merges": [
+      {
+       "domain": "kestrel-analytics.example.com",
+       "keep": "374048034520",
+       "archive": [
+        "374138553048"
+       ],
+       "safe": true,
+       "why": "same domain, one owner",
+       "fill": {},
+       "move_contacts": [],
+       "move_deals": [
+        "375919979216"
+       ]
+      },
+      {
+       "domain": "lumen-health.example.com",
+       "keep": "374011309790",
+       "archive": [
+        "374023918288"
+       ],
+       "safe": true,
+       "why": "same domain, one owner",
+       "fill": {},
+       "move_contacts": [],
+       "move_deals": []
+      },
+      {
+       "domain": "northwind-freight.example.com",
+       "keep": "374023916258",
+       "archive": [
+        "374023918289"
+       ],
+       "safe": true,
+       "why": "same domain, one owner",
+       "fill": {},
+       "move_contacts": [],
+       "move_deals": []
+      }
+     ],
+     "keeper_of": {
+      "374138553048": "374048034520",
+      "374023918288": "374011309790",
+      "374023918289": "374023916258"
+     },
+     "association_inputs": {
+      "contacts": [],
+      "deals": [
+       {
+        "from": {
+         "id": "374048034520"
+        },
+        "to": {
+         "id": "375919979216"
+        }
+       }
+      ]
+     },
+     "archive_company_ids": [
+      "374138553048",
+      "374023918288",
+      "374023918289"
+     ],
+     "new_tasks": [
+      {
+       "contact_id": "606490640080",
+       "properties": {
+        "hs_timestamp": "2026-11-25T03:53:13.523Z",
+        "hs_task_subject": "[sdr] First touch: Jonas Weber, Kraftwerk Tools",
+        "hs_task_body": "Recycled from nurture: recycle date 2026-11-23 reached (2026-11-24T03:53:13.523Z).\nRejected earlier by midmarket_ae: too_small.\nRep's note: \"hygiene live check: too_small\"\nRe-qualify: has the timing or budget changed?",
+        "hs_task_status": "NOT_STARTED",
+        "hs_task_priority": "MEDIUM",
+        "hs_task_type": "TODO",
+        "hubspot_owner_id": "104848122"
+       }
+      }
+     ],
+     "recycled_ids": [
+      "606490640080"
+     ],
+     "unknown_countries": [
+      {
+       "object": "company",
+       "id": "374398865124",
+       "value": "EUROPE"
+      },
+      {
+       "object": "contact",
+       "id": "606490644216",
+       "value": "EUROPE"
+      }
+     ],
+     "skipped_companies": [],
+     "missing": {
+      "routed_to": 0,
+      "lead_score": 0,
+      "routing_reason": 0,
+      "first_touch_source": 1,
+      "last_touch_source": 0,
+      "jobtitle": 2,
+      "country": 1,
+      "hubspot_owner_id": 0,
+      "company": 0,
+      "first_touch_task": 0,
+      "company.account_queue": 0,
+      "recycle_date": 0
+     },
+     "missing_examples": {
+      "routed_to": [],
+      "lead_score": [],
+      "routing_reason": [],
+      "first_touch_source": [
+       "emily@summit-insure.example.com"
+      ],
+      "last_touch_source": [],
+      "jobtitle": [
+       "ines@lisboa-books.example.com",
+       "not.a.real.lead.l02@gmail.com"
+      ],
+      "country": [
+       "ines@lisboa-books.example.com"
+      ],
+      "hubspot_owner_id": [],
+      "company": [],
+      "first_touch_task": [],
+      "company.account_queue": [],
+      "recycle_date": []
+     },
+     "counts": {
+      "contacts": 27,
+      "companies": 27,
+      "title_updates": 27,
+      "country_updates": 3,
+      "duplicate_domains": 3,
+      "merged": 3,
+      "report_only": 0,
+      "recycled": 1,
+      "changes": 32
+     },
+     "summary": "Data hygiene 2026-11-24T03:53:13.523Z: 27 contacts, 27 companies checked; 27 titles mapped, 3 countries fixed (1 unknown: EUROPE); 3 duplicate domains (3 merged, 0 report only); 1 recycled to sdr; missing: first_touch_source 1, jobtitle 2, country 1.",
+     "stored": {
+      "contacts": [
+       {
+        "id": "606388276958",
+        "company": null,
+        "country": "IN",
+        "createdate": "2026-11-24T03:47:40.162Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "arjun.m@student.uni.example.com",
+        "first_touch_source": "other",
+        "firstname": "Arjun",
+        "hs_lead_status": null,
+        "hs_object_id": "606388276958",
+        "hubspot_owner_id": null,
+        "jobtitle": "Student",
+        "last_submission_id": "e2d9c03b",
+        "last_touch_source": "other",
+        "lastmodifieddate": "2026-11-24T03:50:31.563Z",
+        "lastname": "Mehta",
+        "lead_score": "10",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 5 (size unknown, individual); intent 5 (content download); student",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606495909595",
+        "company": "Quarry Finance",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:44.209Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "lena@quarry-finance.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Lena",
+        "hs_lead_status": null,
+        "hs_object_id": "606495909595",
+        "hubspot_owner_id": null,
+        "jobtitle": "CFO",
+        "last_submission_id": "ad2b4297",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:49.764Z",
+        "lastname": "Park",
+        "lead_score": "50",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 45, exec); intent 10 (contact form); small company, low intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606628703948",
+        "company": "OrbitPay",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:14.586Z",
+        "decision_note": "hygiene live check: spam_or_competitor",
+        "decision_queue": "midmarket_ae",
+        "email": "ravi@orbitpay.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Ravi",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606628703948",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of Sales Development",
+        "last_submission_id": "50b92fbd",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:52:28.776Z",
+        "lastname": "Shah",
+        "lead_score": "90",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": "spam_or_competitor",
+        "rep_decision": "reject",
+        "routed_to": "disqualified",
+        "routing_reason": "fit 50 (size 600, director, buyer function); intent 40 (demo form, said \"Need a call\"); rejected by a rep (spam_or_competitor): stays in disqualified",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606490644216",
+        "company": "Cobalt Dental",
+        "country": "EUROPE",
+        "createdate": "2026-11-24T03:51:27.979Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "dana@cobalt-dental.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Dana",
+        "hs_lead_status": null,
+        "hs_object_id": "606490644216",
+        "hubspot_owner_id": null,
+        "jobtitle": "VP, Marketing",
+        "last_submission_id": "cd1b586b",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:32.377Z",
+        "lastname": "Brooks",
+        "lead_score": "50",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 60, exec); intent 10 (webinar); small company, low intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606619632337",
+        "company": "Taller Verde",
+        "country": "MX",
+        "createdate": "2026-11-24T03:47:24.147Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "carlos@tallerverde.example.com",
+        "first_touch_source": "google",
+        "firstname": "Carlos",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606619632337",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Founder",
+        "last_submission_id": "68a8c39b",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:50:15.672Z",
+        "lastname": "Ruiz",
+        "lead_score": "53",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "smb_ae",
+        "routing_reason": "fit 33 (size 12, exec); intent 20 (pricing page); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606626766532",
+        "company": "Fjordsoft",
+        "country": "sweden",
+        "createdate": "2026-11-24T03:47:36.521Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "sara@fjordsoft.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Sara",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606626766532",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Marketing Operations Manager",
+        "last_submission_id": "14995cdb",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:52:50.279Z",
+        "lastname": "Lindqvist",
+        "lead_score": "52",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 42 (size 230, manager, buyer function); intent 10 (webinar); midmarket, low intent, SDR qualifies first",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606509626054",
+        "company": "Ferro Labs",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:31.590Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "mateo@ferro-labs.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Mateo",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606509626054",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "sales development rep",
+        "last_submission_id": "fcf35d01",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:38.472Z",
+        "lastname": "Rossi",
+        "lead_score": "60",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 35 (size 300, individual, buyer function); intent 25 (contact form, said \"evaluating\"); midmarket, high intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606485064384",
+        "company": "Lisboa Books",
+        "country": null,
+        "createdate": "2026-11-24T03:51:36.527Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "ines@lisboa-books.example.com",
+        "first_touch_source": "email",
+        "firstname": "Ines",
+        "hs_lead_status": null,
+        "hs_object_id": "606485064384",
+        "hubspot_owner_id": null,
+        "jobtitle": null,
+        "last_submission_id": "d923017",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:51:40.442Z",
+        "lastname": "Duarte",
+        "lead_score": "15",
+        "lifecyclestage": "subscriber",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 13 (size 8, individual); intent 2 (newsletter); small company, low intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606626766580",
+        "company": "Rapido Delivery",
+        "country": "BR",
+        "createdate": "2026-11-24T03:48:34.260Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "diego@rapido-delivery.example.com",
+        "first_touch_source": "meta",
+        "firstname": "Diego",
+        "hs_lead_status": null,
+        "hs_object_id": "606626766580",
+        "hubspot_owner_id": null,
+        "jobtitle": "Growth Marketer",
+        "last_submission_id": "741077d",
+        "last_touch_source": "meta",
+        "lastmodifieddate": "2026-11-24T03:51:11.149Z",
+        "lastname": "Santos",
+        "lead_score": "35",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 25 (size 75, individual, buyer function); intent 10 (webinar); small company, low intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606490640080",
+        "company": "Kraftwerk Tools",
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:48.707Z",
+        "decision_note": "hygiene live check: too_small",
+        "decision_queue": "midmarket_ae",
+        "email": "jonas@kraftwerk-tools.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Jonas",
+        "hs_lead_status": "BAD_TIMING",
+        "hs_object_id": "606490640080",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sales Manager",
+        "last_submission_id": "4633ae6b",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:52:50.279Z",
+        "lastname": "Weber",
+        "lead_score": "67",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "2026-11-23",
+        "recycled_at": null,
+        "rejection_reason": "too_small",
+        "rep_decision": "reject",
+        "routed_to": "nurture",
+        "routing_reason": "fit 42 (size 150, manager, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606497849059",
+        "company": "Maison Lune",
+        "country": "FR",
+        "createdate": "2026-11-24T03:48:07.058Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "chloe@maisonlune.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Chloe",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606497849059",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Office Manager",
+        "last_submission_id": "85bd4043",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:50:51.012Z",
+        "lastname": "Dubois",
+        "lead_score": "37",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 27 (size 40, manager); intent 10 (contact form); small company, low intent, but researching for a decision-maker: SDR qualifies",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606388276973",
+        "company": "Greenline Energy",
+        "country": "Nigeria",
+        "createdate": "2026-11-24T03:47:53.683Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "aisha@greenline-energy.example.com",
+        "first_touch_source": "bing",
+        "firstname": "Aisha",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606388276973",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "IT Procurement Lead",
+        "last_submission_id": "5993b6e3",
+        "last_touch_source": "bing",
+        "lastmodifieddate": "2026-11-24T03:52:50.279Z",
+        "lastname": "Bello",
+        "lead_score": "67",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 42 (size 1100, manager); intent 25 (contact form, said \"security questionnaire\"); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606384847583",
+        "company": "Harbor Retail",
+        "country": "JP",
+        "createdate": "2026-11-24T03:48:29.264Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "yuki@harbor-retail.example.com",
+        "first_touch_source": "google",
+        "firstname": "Yuki",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606384847583",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Senior Manager Sales Systems",
+        "last_submission_id": "50e67100",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:51:06.705Z",
+        "lastname": "Tanaka",
+        "lead_score": "72",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 47 (size 15000, manager, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606474231537",
+        "company": "Quantly",
+        "country": "FR",
+        "createdate": "2026-11-24T03:47:33.567Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "leo@quantly.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Leo",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606474231537",
+        "hubspot_owner_id": null,
+        "jobtitle": "Account Executive",
+        "last_submission_id": "3e537b88",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:50:24.218Z",
+        "lastname": "Martin",
+        "lead_score": "45",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "disqualified",
+        "routing_reason": "fit 20 (size 60, individual); intent 25 (demo form); competitor domain",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606874656487",
+        "company": "Lumen Health",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:37.100Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "grace@lumen-health.example.com",
+        "first_touch_source": "email",
+        "firstname": "Grace",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606874656487",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sales Operations Analyst",
+        "last_submission_id": "51e844fa",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:51:14.916Z",
+        "lastname": "Kim",
+        "lead_score": "65",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 40 (size 8500, individual, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606846557937",
+        "company": "Nordhafen GmbH",
+        "country": "DE",
+        "createdate": "2026-11-24T03:51:40.039Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "kai@nordhafen.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Kai",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606846557937",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of IT",
+        "last_submission_id": "b20c644d",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:45.203Z",
+        "lastname": "Schulz",
+        "lead_score": "55",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 50 (size 1200, director); intent 5 (content download); enterprise, low intent, SDR qualifies first",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606615855831",
+        "company": "Northwind Freight",
+        "country": "usa",
+        "createdate": "2026-11-24T03:47:11.646Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "maya@northwind-freight.example.com",
+        "first_touch_source": "google",
+        "firstname": "Maya",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606615855831",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "VP of Sales",
+        "last_submission_id": "d3baa5ad",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:52:50.279Z",
+        "lastname": "Fischer",
+        "lead_score": "80",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 55 (size 420, exec, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606619633355",
+        "company": "Vistula Logistics",
+        "country": "PL",
+        "createdate": "2026-11-24T03:48:19.965Z",
+        "decision_note": "hygiene live check: not_the_buyer",
+        "decision_queue": "midmarket_ae",
+        "email": "nina@vistula-logistics.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Nina",
+        "hs_lead_status": "OPEN",
+        "hs_object_id": "606619633355",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Operations Director",
+        "last_submission_id": "13252052",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:52:32.830Z",
+        "lastname": "Kowalski",
+        "lead_score": "85",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": "not_the_buyer",
+        "rep_decision": "reject",
+        "routed_to": "sdr",
+        "routing_reason": "fit 45 (size 280, director); intent 40 (demo form, said \"Evaluating\"); rejected by a rep (not_the_buyer): stays in sdr",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606395465409",
+        "company": "BrightPath Learning",
+        "country": "GB",
+        "createdate": "2026-11-24T03:47:29.216Z",
+        "decision_note": "hygiene live check: bad_timing",
+        "decision_queue": "smb_ae",
+        "email": "hannah@brightpath-edu.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Hannah",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606395465409",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of Growth",
+        "last_submission_id": "892f71e1",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:52:40.516Z",
+        "lastname": "Okafor",
+        "lead_score": "80",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "2027-02-22",
+        "recycled_at": null,
+        "rejection_reason": "bad_timing",
+        "rep_decision": "reject",
+        "routed_to": "smb_ae",
+        "routing_reason": "fit 40 (size 95, director, buyer function); intent 40 (demo form, said \"need a call\"); company already owned by this queue; bad_timing rejection lifted: buying signal in the new form",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606490640068",
+        "company": "Summit Insurance Group",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:43.019Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "emily@summit-insure.example.com",
+        "first_touch_source": "",
+        "firstname": "Emily",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606490640068",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Chief Revenue Officer",
+        "last_submission_id": "adc4d428",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:52:50.279Z",
+        "lastname": "Carter",
+        "lead_score": "100",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 60 (size 3200, exec, buyer function); intent 40 (demo form, said \"Need a call\"); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606497852142",
+        "company": "Kestrel Analytics",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:22.216Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "olivia@kestrel-analytics.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Olivia",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606497852142",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sr. Dir, RevOps",
+        "last_submission_id": "aa3fa301",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:51:32.266Z",
+        "lastname": "Grant",
+        "lead_score": "60",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 35 (size 140, individual, buyer function); intent 25 (demo form); midmarket, high intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606384852670",
+        "company": "Kestrel Analytics",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:22.079Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "james@kestrel-analytics.example.com",
+        "first_touch_source": "google",
+        "firstname": "James",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606384852670",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Co-founder & CEO",
+        "last_submission_id": "905cad9",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:51:30.095Z",
+        "lastname": "Whitfield",
+        "lead_score": "70",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 50 (size 140, exec); intent 20 (pricing page); midmarket, high intent",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606391863032",
+        "company": "Lumen Health",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:19.189Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "priya@lumen-health.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Priya",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606391863032",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Director of Revenue Operations",
+        "last_submission_id": "487efdae",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:50:10.246Z",
+        "lastname": "Nair",
+        "lead_score": "95",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 55 (size 8500, director, buyer function); intent 40 (demo form, said \"Evaluating\"); contact already owned, kept with the same queue",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606391863028",
+        "company": null,
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:16.190Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "not.a.real.lead.l02@gmail.com",
+        "first_touch_source": "email",
+        "firstname": "Tom",
+        "hs_lead_status": null,
+        "hs_object_id": "606391863028",
+        "hubspot_owner_id": null,
+        "jobtitle": null,
+        "last_submission_id": "8a27406f",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:50:06.858Z",
+        "lastname": "Becker",
+        "lead_score": "12",
+        "lifecyclestage": "subscriber",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 10 (size unknown, individual); intent 2 (newsletter); personal email, no company",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606621276863",
+        "company": "Evans Consulting",
+        "country": "GB",
+        "createdate": "2026-11-24T03:48:25.003Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "mark@evansconsulting.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Mark",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606621276863",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Consultant",
+        "last_submission_id": "40eb6041",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:02.621Z",
+        "lastname": "Evans",
+        "lead_score": "18",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "partnerships",
+        "routing_reason": "fit 8 (size 1, individual); intent 10 (partner form); partner or referral ask",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606488656594",
+        "company": "asdf",
+        "country": "AE",
+        "createdate": "2026-11-24T03:48:41.527Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "omar@test.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Omar",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606488656594",
+        "hubspot_owner_id": null,
+        "jobtitle": "asdf",
+        "last_submission_id": "c5384d1c",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:51:18.839Z",
+        "lastname": "Haddad",
+        "lead_score": "35",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "disqualified",
+        "routing_reason": "fit 10 (size unknown, individual); intent 25 (demo form); junk or test submission",
+        "title_function": null,
+        "title_seniority": null
+       },
+       {
+        "id": "606619633345",
+        "company": "PixelCrate",
+        "country": "AU",
+        "createdate": "2026-11-24T03:47:59.123Z",
+        "decision_note": "hygiene live check: no_budget",
+        "decision_queue": "smb_ae",
+        "email": "ben@pixelcrate.example.com",
+        "first_touch_source": "meta",
+        "firstname": "Ben",
+        "hs_lead_status": "BAD_TIMING",
+        "hs_object_id": "606619633345",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "CEO",
+        "last_submission_id": "6f5e3b68",
+        "last_touch_source": "meta",
+        "lastmodifieddate": "2026-11-24T03:52:24.979Z",
+        "lastname": "Taylor",
+        "lead_score": "75",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "2027-05-23",
+        "recycled_at": null,
+        "rejection_reason": "no_budget",
+        "rep_decision": "reject",
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 25, exec); intent 35 (pricing page, said \"Ready to buy\"); rejected by a rep (no_budget): stays in nurture until the recycle date 2027-05-23",
+        "title_function": null,
+        "title_seniority": null
+       }
+      ],
+      "companies": [
+       {
+        "id": "374142156474",
+        "account_queue": null,
+        "country": "FR",
+        "createdate": "2026-11-24T03:48:04.650Z",
+        "domain": "maisonlune.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:16.025Z",
+        "hs_object_id": "374142156474",
+        "hubspot_owner_id": null,
+        "name": "Maison Lune",
+        "numberofemployees": "40"
+       },
+       {
+        "id": "374398865124",
+        "account_queue": null,
+        "country": "EUROPE",
+        "createdate": "2026-11-24T03:51:27.404Z",
+        "domain": "cobalt-dental.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:36.126Z",
+        "hs_object_id": "374398865124",
+        "hubspot_owner_id": null,
+        "name": "Cobalt Dental",
+        "numberofemployees": "60"
+       },
+       {
+        "id": "374023918289",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:52:49.612Z",
+        "domain": "northwind-freight.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:52.620Z",
+        "hs_object_id": "374023918289",
+        "hubspot_owner_id": null,
+        "name": "northwind-freight.example.com",
+        "numberofemployees": null
+       },
+       {
+        "id": "374023918288",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:52:49.612Z",
+        "domain": "lumen-health.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:54.502Z",
+        "hs_object_id": "374023918288",
+        "hubspot_owner_id": null,
+        "name": "lumen-health.example.com",
+        "numberofemployees": null
+       },
+       {
+        "id": "374416836288",
+        "account_queue": "smb_ae",
+        "country": "MX",
+        "createdate": "2026-11-24T03:47:23.537Z",
+        "domain": "tallerverde.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:30.354Z",
+        "hs_object_id": "374416836288",
+        "hubspot_owner_id": "104848122",
+        "name": "Taller Verde",
+        "numberofemployees": "12"
+       },
+       {
+        "id": "374416836296",
+        "account_queue": "midmarket_ae",
+        "country": "PL",
+        "createdate": "2026-11-24T03:48:19.374Z",
+        "domain": "vistula-logistics.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:58.474Z",
+        "hs_object_id": "374416836296",
+        "hubspot_owner_id": "104848122",
+        "name": "Vistula Logistics",
+        "numberofemployees": "280"
+       },
+       {
+        "id": "374078614209",
+        "account_queue": "smb_ae",
+        "country": "GB",
+        "createdate": "2026-11-24T03:47:28.618Z",
+        "domain": "brightpath-edu.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:39.732Z",
+        "hs_object_id": "374078614209",
+        "hubspot_owner_id": "104848122",
+        "name": "BrightPath Learning",
+        "numberofemployees": "95"
+       },
+       {
+        "id": "374142155511",
+        "account_queue": "smb_ae",
+        "country": "AU",
+        "createdate": "2026-11-24T03:47:58.404Z",
+        "domain": "pixelcrate.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:51.680Z",
+        "hs_object_id": "374142155511",
+        "hubspot_owner_id": "104848122",
+        "name": "PixelCrate",
+        "numberofemployees": "25"
+       },
+       {
+        "id": "374398864098",
+        "account_queue": "enterprise_ae",
+        "country": "NG",
+        "createdate": "2026-11-24T03:47:53.089Z",
+        "domain": "greenline-energy.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:01.311Z",
+        "hs_object_id": "374398864098",
+        "hubspot_owner_id": "104848122",
+        "name": "Greenline Energy",
+        "numberofemployees": "1100"
+       },
+       {
+        "id": "374011309790",
+        "account_queue": "enterprise_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:18.609Z",
+        "domain": "lumen-health.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:40.216Z",
+        "hs_object_id": "374011309790",
+        "hubspot_owner_id": "104848122",
+        "name": "Lumen Health",
+        "numberofemployees": "8500"
+       },
+       {
+        "id": "374023916258",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:10.981Z",
+        "domain": "northwind-freight.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:22.416Z",
+        "hs_object_id": "374023916258",
+        "hubspot_owner_id": "104848122",
+        "name": "Northwind Freight",
+        "numberofemployees": "420"
+       },
+       {
+        "id": "374138553048",
+        "account_queue": "midmarket_ae",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:21.620Z",
+        "domain": "kestrel-analytics.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:32.242Z",
+        "hs_object_id": "374138553048",
+        "hubspot_owner_id": "104848122",
+        "name": "Kestrel Analytics",
+        "numberofemployees": "140"
+       },
+       {
+        "id": "374069642938",
+        "account_queue": "enterprise_ae",
+        "country": "JP",
+        "createdate": "2026-11-24T03:48:28.651Z",
+        "domain": "harbor-retail.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:40.702Z",
+        "hs_object_id": "374069642938",
+        "hubspot_owner_id": "104848122",
+        "name": "Harbor Retail",
+        "numberofemployees": "15000"
+       },
+       {
+        "id": "374147513018",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:13.947Z",
+        "domain": "orbitpay.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:55.575Z",
+        "hs_object_id": "374147513018",
+        "hubspot_owner_id": "104848122",
+        "name": "OrbitPay",
+        "numberofemployees": "600"
+       },
+       {
+        "id": "374040843962",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:47:34.162Z",
+        "domain": "quantly.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:42.017Z",
+        "hs_object_id": "374040843962",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       },
+       {
+        "id": "374055242447",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:47:40.751Z",
+        "domain": "student.uni.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:47.995Z",
+        "hs_object_id": "374055242447",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       },
+       {
+        "id": "374011309803",
+        "account_queue": null,
+        "country": "GB",
+        "createdate": "2026-11-24T03:48:24.448Z",
+        "domain": "evansconsulting.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:31.371Z",
+        "hs_object_id": "374011309803",
+        "hubspot_owner_id": null,
+        "name": "Evans Consulting",
+        "numberofemployees": "1"
+       },
+       {
+        "id": "374048034539",
+        "account_queue": null,
+        "country": "US",
+        "createdate": "2026-11-24T03:51:43.650Z",
+        "domain": "quarry-finance.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:56.130Z",
+        "hs_object_id": "374048034539",
+        "hubspot_owner_id": null,
+        "name": "Quarry Finance",
+        "numberofemployees": "45"
+       },
+       {
+        "id": "374051632860",
+        "account_queue": null,
+        "country": "SE",
+        "createdate": "2026-11-24T03:47:35.915Z",
+        "domain": "fjordsoft.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:43.737Z",
+        "hs_object_id": "374051632860",
+        "hubspot_owner_id": null,
+        "name": "Fjordsoft",
+        "numberofemployees": "230"
+       },
+       {
+        "id": "374416836291",
+        "account_queue": "enterprise_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:42.443Z",
+        "domain": "summit-insure.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:50.071Z",
+        "hs_object_id": "374416836291",
+        "hubspot_owner_id": "104848122",
+        "name": "Summit Insurance Group",
+        "numberofemployees": "3200"
+       },
+       {
+        "id": "374025721548",
+        "account_queue": null,
+        "country": "DE",
+        "createdate": "2026-11-24T03:51:39.446Z",
+        "domain": "nordhafen.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:48.721Z",
+        "hs_object_id": "374025721548",
+        "hubspot_owner_id": null,
+        "name": "Nordhafen GmbH",
+        "numberofemployees": "1200"
+       },
+       {
+        "id": "374147513057",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:30.914Z",
+        "domain": "ferro-labs.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:41.321Z",
+        "hs_object_id": "374147513057",
+        "hubspot_owner_id": "104848122",
+        "name": "Ferro Labs",
+        "numberofemployees": "300"
+       },
+       {
+        "id": "374147513059",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:51:35.918Z",
+        "domain": "lisboa-books.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:46.728Z",
+        "hs_object_id": "374147513059",
+        "hubspot_owner_id": null,
+        "name": "Lisboa Books",
+        "numberofemployees": "8"
+       },
+       {
+        "id": "374048033489",
+        "account_queue": "midmarket_ae",
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:47.413Z",
+        "domain": "kraftwerk-tools.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:02.935Z",
+        "hs_object_id": "374048033489",
+        "hubspot_owner_id": "104848122",
+        "name": "Kraftwerk Tools",
+        "numberofemployees": "150"
+       },
+       {
+        "id": "374048034520",
+        "account_queue": "midmarket_ae",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:21.479Z",
+        "domain": "kestrel-analytics.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:32.497Z",
+        "hs_object_id": "374048034520",
+        "hubspot_owner_id": "104848122",
+        "name": "Kestrel Analytics",
+        "numberofemployees": "140"
+       },
+       {
+        "id": "374080426732",
+        "account_queue": null,
+        "country": "BR",
+        "createdate": "2026-11-24T03:48:33.672Z",
+        "domain": "rapido-delivery.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:43.489Z",
+        "hs_object_id": "374080426732",
+        "hubspot_owner_id": null,
+        "name": "Rapido Delivery",
+        "numberofemployees": "75"
+       },
+       {
+        "id": "374085814978",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:48:41.853Z",
+        "domain": "test.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:50.608Z",
+        "hs_object_id": "374085814978",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       }
+      ],
+      "contact_companies": {
+       "606621276863": [
+        "374011309803"
+       ],
+       "606509626054": [
+        "374147513057"
+       ],
+       "606615855831": [
+        "374023916258",
+        "374023918289"
+       ],
+       "606619632337": [
+        "374416836288"
+       ],
+       "606384847583": [
+        "374069642938"
+       ],
+       "606626766532": [
+        "374051632860"
+       ],
+       "606474231537": [
+        "374040843962"
+       ],
+       "606619633345": [
+        "374142155511"
+       ],
+       "606488656594": [
+        "374085814978"
+       ],
+       "606388276958": [
+        "374055242447"
+       ],
+       "606490644216": [
+        "374398865124"
+       ],
+       "606485064384": [
+        "374147513059"
+       ],
+       "606619633355": [
+        "374416836296"
+       ],
+       "606490640068": [
+        "374416836291"
+       ],
+       "606628703948": [
+        "374147513018"
+       ],
+       "606846557937": [
+        "374025721548"
+       ],
+       "606874656487": [
+        "374011309790",
+        "374023918288"
+       ],
+       "606384852670": [
+        "374048034520"
+       ],
+       "606388276973": [
+        "374398864098"
+       ],
+       "606495909595": [
+        "374048034539"
+       ],
+       "606391863032": [
+        "374011309790"
+       ],
+       "606395465409": [
+        "374078614209"
+       ],
+       "606490640080": [
+        "374048033489"
+       ],
+       "606497852142": [
+        "374048034520",
+        "374138553048"
+       ],
+       "606497849059": [
+        "374142156474"
+       ],
+       "606626766580": [
+        "374080426732"
+       ]
+      },
+      "contact_tasks": {
+       "606621276863": [
+        "430198825701"
+       ],
+       "606509626054": [
+        "430186440415"
+       ],
+       "606615855831": [
+        "430265605828"
+       ],
+       "606619632337": [
+        "430207608508"
+       ],
+       "606384847583": [
+        "430267034304"
+       ],
+       "606626766532": [
+        "430202134219"
+       ],
+       "606619633345": [
+        "430254438090"
+       ],
+       "606619633355": [
+        "430254444235",
+        "430270631616"
+       ],
+       "606490640068": [
+        "430200375028"
+       ],
+       "606628703948": [
+        "430247296698"
+       ],
+       "606846557937": [
+        "430598388440"
+       ],
+       "606874656487": [
+        "430171859650"
+       ],
+       "606384852670": [
+        "430209272519"
+       ],
+       "606388276973": [
+        "430188207802"
+       ],
+       "606391863032": [
+        "430247294705"
+       ],
+       "606395465409": [
+        "430186431209",
+        "430198834910"
+       ],
+       "606490640080": [
+        "430184442583"
+       ],
+       "606497852142": [
+        "430253049547"
+       ],
+       "606497849059": [
+        "430209268418"
+       ]
+      },
+      "company_contacts": {
+       "374147513018": [
+        "606628703948"
+       ],
+       "374078614209": [
+        "606395465409"
+       ],
+       "374011309790": [
+        "606391863032",
+        "606874656487"
+       ],
+       "374048033489": [
+        "606490640080"
+       ],
+       "374048034520": [
+        "606384852670",
+        "606497852142"
+       ],
+       "374085814978": [
+        "606488656594"
+       ],
+       "374080426732": [
+        "606626766580"
+       ],
+       "374023918289": [
+        "606615855831"
+       ],
+       "374023918288": [
+        "606874656487"
+       ],
+       "374147513059": [
+        "606485064384"
+       ],
+       "374398865124": [
+        "606490644216"
+       ],
+       "374147513057": [
+        "606509626054"
+       ],
+       "374398864098": [
+        "606388276973"
+       ],
+       "374069642938": [
+        "606384847583"
+       ],
+       "374416836296": [
+        "606619633355"
+       ],
+       "374023916258": [
+        "606615855831"
+       ],
+       "374138553048": [
+        "606497852142"
+       ],
+       "374416836288": [
+        "606619632337"
+       ],
+       "374416836291": [
+        "606490640068"
+       ],
+       "374025721548": [
+        "606846557937"
+       ],
+       "374142156474": [
+        "606497849059"
+       ],
+       "374011309803": [
+        "606621276863"
+       ],
+       "374055242447": [
+        "606388276958"
+       ],
+       "374142155511": [
+        "606619633345"
+       ],
+       "374048034539": [
+        "606495909595"
+       ],
+       "374051632860": [
+        "606626766532"
+       ],
+       "374040843962": [
+        "606474231537"
+       ]
+      },
+      "company_deals": {
+       "374147513018": [
+        "375903755975"
+       ],
+       "374078614209": [
+        "375875276519",
+        "376186097377"
+       ],
+       "374011309790": [
+        "375886132939",
+        "375896911560"
+       ],
+       "374048033489": [
+        "375864487640"
+       ],
+       "374048034520": [
+        "375886134986"
+       ],
+       "374147513057": [
+        "375875277527"
+       ],
+       "374398864098": [
+        "376203757295"
+       ],
+       "374069642938": [
+        "375905592007"
+       ],
+       "374416836296": [
+        "375895115454"
+       ],
+       "374023916258": [
+        "375884289770"
+       ],
+       "374138553048": [
+        "375919979216"
+       ],
+       "374416836288": [
+        "375895114477"
+       ],
+       "374416836291": [
+        "375860880072"
+       ],
+       "374142155511": [
+        "375921764029"
+       ]
+      },
+      "tasks": [
+       {
+        "id": "430247294705",
+        "subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:18.196Z"
+       },
+       {
+        "id": "430265605828",
+        "subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:10.560Z"
+       },
+       {
+        "id": "430186440415",
+        "subject": "[midmarket_ae] First touch: Mateo Rossi, Ferro Labs",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:30.535Z"
+       },
+       {
+        "id": "430202134219",
+        "subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:47:35.503Z"
+       },
+       {
+        "id": "430184442583",
+        "subject": "[midmarket_ae] First touch: Jonas Weber, Kraftwerk Tools",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:47:47.030Z"
+       },
+       {
+        "id": "430198834910",
+        "subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T07:52:36.387Z"
+       },
+       {
+        "id": "430209268418",
+        "subject": "[sdr] First touch: Chloe Dubois, Maison Lune",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:48:04.231Z"
+       },
+       {
+        "id": "430200375028",
+        "subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:42.057Z"
+       },
+       {
+        "id": "430186431209",
+        "subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+        "status": "COMPLETED",
+        "due": "2026-11-24T07:47:28.208Z"
+       },
+       {
+        "id": "430209272519",
+        "subject": "[midmarket_ae] First touch: James Whitfield, Kestrel Analytics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:21.072Z"
+       },
+       {
+        "id": "430171859650",
+        "subject": "[enterprise_ae] First touch: Grace Kim, Lumen Health",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:48:36.688Z"
+       },
+       {
+        "id": "430254444235",
+        "subject": "[sdr] First touch: Nina Kowalski, Vistula Logistics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:51:56.916Z"
+       },
+       {
+        "id": "430247296698",
+        "subject": "[midmarket_ae] First touch: Ravi Shah, OrbitPay",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:48:10.669Z"
+       },
+       {
+        "id": "430253049547",
+        "subject": "[midmarket_ae] First touch: Olivia Grant, Kestrel Analytics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:21.214Z"
+       },
+       {
+        "id": "430188207802",
+        "subject": "[enterprise_ae] First touch: Aisha Bello, Greenline Energy",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:52.717Z"
+       },
+       {
+        "id": "430198825701",
+        "subject": "[partnerships] First touch: Mark Evans, Evans Consulting",
+        "status": "NOT_STARTED",
+        "due": "2026-11-26T03:48:24.029Z"
+       },
+       {
+        "id": "430267034304",
+        "subject": "[enterprise_ae] First touch: Yuki Tanaka, Harbor Retail",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:48:28.256Z"
+       },
+       {
+        "id": "430270631616",
+        "subject": "[midmarket_ae] First touch: Nina Kowalski, Vistula Logistics",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:48:18.959Z"
+       },
+       {
+        "id": "430207608508",
+        "subject": "[smb_ae] First touch: Carlos Ruiz, Taller Verde",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T07:47:23.147Z"
+       },
+       {
+        "id": "430598388440",
+        "subject": "[sdr] First touch: Kai Schulz, Nordhafen GmbH",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:51:39.033Z"
+       },
+       {
+        "id": "430254438090",
+        "subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+        "status": "COMPLETED",
+        "due": "2026-11-24T07:47:57.972Z"
+       }
+      ]
+     },
+     "wrote": {
+      "companies_updated": [],
+      "contacts_linked": 0,
+      "deals_linked": 1,
+      "archived": [
+       "374138553048",
+       "374023918288",
+       "374023918289"
+      ],
+      "tasks_created": [
+       "430253053668"
+      ],
+      "contacts_updated": [
+       "606388276958",
+       "606495909595",
+       "606628703948",
+       "606490644216",
+       "606619632337",
+       "606626766532",
+       "606509626054",
+       "606485064384",
+       "606626766580",
+       "606490640080",
+       "606497849059",
+       "606388276973",
+       "606384847583",
+       "606474231537",
+       "606874656487",
+       "606846557937",
+       "606615855831",
+       "606619633355",
+       "606395465409",
+       "606490640068",
+       "606497852142",
+       "606384852670",
+       "606391863032",
+       "606391863028",
+       "606621276863",
+       "606488656594",
+       "606619633345"
+      ]
+     }
+    }
+   },
+   "h2": {
+    "workflowId": "INBOUND_WF_HYGIENE_ID",
+    "status": "success",
+    "mode": "manual",
+    "out": {
+     "mode": "clean",
+     "now": "2026-11-24T03:53:37.599Z",
+     "write": true,
+     "truncated": {
+      "contacts": false,
+      "tasks": false,
+      "companies": false
+     },
+     "contact_updates": [],
+     "company_updates": [],
+     "merges": [],
+     "keeper_of": {},
+     "association_inputs": {
+      "contacts": [],
+      "deals": []
+     },
+     "archive_company_ids": [],
+     "new_tasks": [],
+     "recycled_ids": [],
+     "unknown_countries": [
+      {
+       "object": "company",
+       "id": "374398865124",
+       "value": "EUROPE"
+      },
+      {
+       "object": "contact",
+       "id": "606490644216",
+       "value": "EUROPE"
+      }
+     ],
+     "skipped_companies": [],
+     "missing": {
+      "routed_to": 0,
+      "lead_score": 0,
+      "routing_reason": 0,
+      "first_touch_source": 1,
+      "last_touch_source": 0,
+      "jobtitle": 2,
+      "country": 1,
+      "hubspot_owner_id": 0,
+      "company": 0,
+      "first_touch_task": 0,
+      "company.account_queue": 0,
+      "recycle_date": 0
+     },
+     "missing_examples": {
+      "routed_to": [],
+      "lead_score": [],
+      "routing_reason": [],
+      "first_touch_source": [
+       "emily@summit-insure.example.com"
+      ],
+      "last_touch_source": [],
+      "jobtitle": [
+       "ines@lisboa-books.example.com",
+       "not.a.real.lead.l02@gmail.com"
+      ],
+      "country": [
+       "ines@lisboa-books.example.com"
+      ],
+      "hubspot_owner_id": [],
+      "company": [],
+      "first_touch_task": [],
+      "company.account_queue": [],
+      "recycle_date": []
+     },
+     "counts": {
+      "contacts": 27,
+      "companies": 24,
+      "title_updates": 0,
+      "country_updates": 0,
+      "duplicate_domains": 0,
+      "merged": 0,
+      "report_only": 0,
+      "recycled": 0,
+      "changes": 0
+     },
+     "summary": "Data hygiene 2026-11-24T03:53:37.599Z: 27 contacts, 24 companies checked; 0 titles mapped, 0 countries fixed (1 unknown: EUROPE); 0 duplicate domains (0 merged, 0 report only); 0 recycled to sdr; missing: first_touch_source 1, jobtitle 2, country 1.",
+     "stored": {
+      "contacts": [
+       {
+        "id": "606490644216",
+        "company": "Cobalt Dental",
+        "country": "EUROPE",
+        "createdate": "2026-11-24T03:51:27.979Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "dana@cobalt-dental.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Dana",
+        "hs_lead_status": null,
+        "hs_object_id": "606490644216",
+        "hubspot_owner_id": null,
+        "jobtitle": "VP, Marketing",
+        "last_submission_id": "cd1b586b",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Brooks",
+        "lead_score": "50",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 60, exec); intent 10 (webinar); small company, low intent",
+        "title_function": "marketing",
+        "title_seniority": "vp"
+       },
+       {
+        "id": "606615855831",
+        "company": "Northwind Freight",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:11.646Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "maya@northwind-freight.example.com",
+        "first_touch_source": "google",
+        "firstname": "Maya",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606615855831",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "VP of Sales",
+        "last_submission_id": "d3baa5ad",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Fischer",
+        "lead_score": "80",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 55 (size 420, exec, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": "sales",
+        "title_seniority": "vp"
+       },
+       {
+        "id": "606485064384",
+        "company": "Lisboa Books",
+        "country": null,
+        "createdate": "2026-11-24T03:51:36.527Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "ines@lisboa-books.example.com",
+        "first_touch_source": "email",
+        "firstname": "Ines",
+        "hs_lead_status": null,
+        "hs_object_id": "606485064384",
+        "hubspot_owner_id": null,
+        "jobtitle": null,
+        "last_submission_id": "d923017",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Duarte",
+        "lead_score": "15",
+        "lifecyclestage": "subscriber",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 13 (size 8, individual); intent 2 (newsletter); small company, low intent",
+        "title_function": "other",
+        "title_seniority": "unknown"
+       },
+       {
+        "id": "606846557937",
+        "company": "Nordhafen GmbH",
+        "country": "DE",
+        "createdate": "2026-11-24T03:51:40.039Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "kai@nordhafen.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Kai",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606846557937",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of IT",
+        "last_submission_id": "b20c644d",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Schulz",
+        "lead_score": "55",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 50 (size 1200, director); intent 5 (content download); enterprise, low intent, SDR qualifies first",
+        "title_function": "it",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606388276958",
+        "company": null,
+        "country": "IN",
+        "createdate": "2026-11-24T03:47:40.162Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "arjun.m@student.uni.example.com",
+        "first_touch_source": "other",
+        "firstname": "Arjun",
+        "hs_lead_status": null,
+        "hs_object_id": "606388276958",
+        "hubspot_owner_id": null,
+        "jobtitle": "Student",
+        "last_submission_id": "e2d9c03b",
+        "last_touch_source": "other",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Mehta",
+        "lead_score": "10",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 5 (size unknown, individual); intent 5 (content download); student",
+        "title_function": "other",
+        "title_seniority": "student"
+       },
+       {
+        "id": "606626766532",
+        "company": "Fjordsoft",
+        "country": "SE",
+        "createdate": "2026-11-24T03:47:36.521Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "sara@fjordsoft.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Sara",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606626766532",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Marketing Operations Manager",
+        "last_submission_id": "14995cdb",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Lindqvist",
+        "lead_score": "52",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 42 (size 230, manager, buyer function); intent 10 (webinar); midmarket, low intent, SDR qualifies first",
+        "title_function": "revops-ops",
+        "title_seniority": "manager"
+       },
+       {
+        "id": "606395465409",
+        "company": "BrightPath Learning",
+        "country": "GB",
+        "createdate": "2026-11-24T03:47:29.216Z",
+        "decision_note": "hygiene live check: bad_timing",
+        "decision_queue": "smb_ae",
+        "email": "hannah@brightpath-edu.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Hannah",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606395465409",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of Growth",
+        "last_submission_id": "892f71e1",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Okafor",
+        "lead_score": "80",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "2027-02-22",
+        "recycled_at": null,
+        "rejection_reason": "bad_timing",
+        "rep_decision": "reject",
+        "routed_to": "smb_ae",
+        "routing_reason": "fit 40 (size 95, director, buyer function); intent 40 (demo form, said \"need a call\"); company already owned by this queue; bad_timing rejection lifted: buying signal in the new form",
+        "title_function": "marketing",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606384852670",
+        "company": "Kestrel Analytics",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:22.079Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "james@kestrel-analytics.example.com",
+        "first_touch_source": "google",
+        "firstname": "James",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606384852670",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Co-founder & CEO",
+        "last_submission_id": "905cad9",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Whitfield",
+        "lead_score": "70",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 50 (size 140, exec); intent 20 (pricing page); midmarket, high intent",
+        "title_function": "founder",
+        "title_seniority": "exec"
+       },
+       {
+        "id": "606619633355",
+        "company": "Vistula Logistics",
+        "country": "PL",
+        "createdate": "2026-11-24T03:48:19.965Z",
+        "decision_note": "hygiene live check: not_the_buyer",
+        "decision_queue": "midmarket_ae",
+        "email": "nina@vistula-logistics.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Nina",
+        "hs_lead_status": "OPEN",
+        "hs_object_id": "606619633355",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Operations Director",
+        "last_submission_id": "13252052",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Kowalski",
+        "lead_score": "85",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": "not_the_buyer",
+        "rep_decision": "reject",
+        "routed_to": "sdr",
+        "routing_reason": "fit 45 (size 280, director); intent 40 (demo form, said \"Evaluating\"); rejected by a rep (not_the_buyer): stays in sdr",
+        "title_function": "revops-ops",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606474231537",
+        "company": "Quantly",
+        "country": "FR",
+        "createdate": "2026-11-24T03:47:33.567Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "leo@quantly.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Leo",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606474231537",
+        "hubspot_owner_id": null,
+        "jobtitle": "Account Executive",
+        "last_submission_id": "3e537b88",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Martin",
+        "lead_score": "45",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "disqualified",
+        "routing_reason": "fit 20 (size 60, individual); intent 25 (demo form); competitor domain",
+        "title_function": "sales",
+        "title_seniority": "ic"
+       },
+       {
+        "id": "606384847583",
+        "company": "Harbor Retail",
+        "country": "JP",
+        "createdate": "2026-11-24T03:48:29.264Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "yuki@harbor-retail.example.com",
+        "first_touch_source": "google",
+        "firstname": "Yuki",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606384847583",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Senior Manager Sales Systems",
+        "last_submission_id": "50e67100",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Tanaka",
+        "lead_score": "72",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 47 (size 15000, manager, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": "revops-ops",
+        "title_seniority": "manager"
+       },
+       {
+        "id": "606497849059",
+        "company": "Maison Lune",
+        "country": "FR",
+        "createdate": "2026-11-24T03:48:07.058Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "chloe@maisonlune.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Chloe",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606497849059",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Office Manager",
+        "last_submission_id": "85bd4043",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Dubois",
+        "lead_score": "37",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "sdr",
+        "routing_reason": "fit 27 (size 40, manager); intent 10 (contact form); small company, low intent, but researching for a decision-maker: SDR qualifies",
+        "title_function": "other",
+        "title_seniority": "manager"
+       },
+       {
+        "id": "606495909595",
+        "company": "Quarry Finance",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:44.209Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "lena@quarry-finance.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Lena",
+        "hs_lead_status": null,
+        "hs_object_id": "606495909595",
+        "hubspot_owner_id": null,
+        "jobtitle": "CFO",
+        "last_submission_id": "ad2b4297",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Park",
+        "lead_score": "50",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 45, exec); intent 10 (contact form); small company, low intent",
+        "title_function": "finance",
+        "title_seniority": "exec"
+       },
+       {
+        "id": "606628703948",
+        "company": "OrbitPay",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:14.586Z",
+        "decision_note": "hygiene live check: spam_or_competitor",
+        "decision_queue": "midmarket_ae",
+        "email": "ravi@orbitpay.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Ravi",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606628703948",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Head of Sales Development",
+        "last_submission_id": "50b92fbd",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Shah",
+        "lead_score": "90",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": "spam_or_competitor",
+        "rep_decision": "reject",
+        "routed_to": "disqualified",
+        "routing_reason": "fit 50 (size 600, director, buyer function); intent 40 (demo form, said \"Need a call\"); rejected by a rep (spam_or_competitor): stays in disqualified",
+        "title_function": "sales",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606490640068",
+        "company": "Summit Insurance Group",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:43.019Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "emily@summit-insure.example.com",
+        "first_touch_source": "",
+        "firstname": "Emily",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606490640068",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Chief Revenue Officer",
+        "last_submission_id": "adc4d428",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Carter",
+        "lead_score": "100",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 60 (size 3200, exec, buyer function); intent 40 (demo form, said \"Need a call\"); contact already owned, kept with the same queue",
+        "title_function": "sales",
+        "title_seniority": "exec"
+       },
+       {
+        "id": "606626766580",
+        "company": "Rapido Delivery",
+        "country": "BR",
+        "createdate": "2026-11-24T03:48:34.260Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "diego@rapido-delivery.example.com",
+        "first_touch_source": "meta",
+        "firstname": "Diego",
+        "hs_lead_status": null,
+        "hs_object_id": "606626766580",
+        "hubspot_owner_id": null,
+        "jobtitle": "Growth Marketer",
+        "last_submission_id": "741077d",
+        "last_touch_source": "meta",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Santos",
+        "lead_score": "35",
+        "lifecyclestage": "lead",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 25 (size 75, individual, buyer function); intent 10 (webinar); small company, low intent",
+        "title_function": "marketing",
+        "title_seniority": "ic"
+       },
+       {
+        "id": "606874656487",
+        "company": "Lumen Health",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:37.100Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "grace@lumen-health.example.com",
+        "first_touch_source": "email",
+        "firstname": "Grace",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606874656487",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sales Operations Analyst",
+        "last_submission_id": "51e844fa",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Kim",
+        "lead_score": "65",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 40 (size 8500, individual, buyer function); intent 25 (demo form); contact already owned, kept with the same queue",
+        "title_function": "revops-ops",
+        "title_seniority": "ic"
+       },
+       {
+        "id": "606619632337",
+        "company": "Taller Verde",
+        "country": "MX",
+        "createdate": "2026-11-24T03:47:24.147Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "carlos@tallerverde.example.com",
+        "first_touch_source": "google",
+        "firstname": "Carlos",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606619632337",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Founder",
+        "last_submission_id": "68a8c39b",
+        "last_touch_source": "google",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Ruiz",
+        "lead_score": "53",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "smb_ae",
+        "routing_reason": "fit 33 (size 12, exec); intent 20 (pricing page); contact already owned, kept with the same queue",
+        "title_function": "founder",
+        "title_seniority": "exec"
+       },
+       {
+        "id": "606621276863",
+        "company": "Evans Consulting",
+        "country": "GB",
+        "createdate": "2026-11-24T03:48:25.003Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "mark@evansconsulting.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Mark",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606621276863",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Consultant",
+        "last_submission_id": "40eb6041",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Evans",
+        "lead_score": "18",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "partnerships",
+        "routing_reason": "fit 8 (size 1, individual); intent 10 (partner form); partner or referral ask",
+        "title_function": "other",
+        "title_seniority": "ic"
+       },
+       {
+        "id": "606391863028",
+        "company": null,
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:16.190Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "not.a.real.lead.l02@gmail.com",
+        "first_touch_source": "email",
+        "firstname": "Tom",
+        "hs_lead_status": null,
+        "hs_object_id": "606391863028",
+        "hubspot_owner_id": null,
+        "jobtitle": null,
+        "last_submission_id": "8a27406f",
+        "last_touch_source": "email",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Becker",
+        "lead_score": "12",
+        "lifecyclestage": "subscriber",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "nurture",
+        "routing_reason": "fit 10 (size unknown, individual); intent 2 (newsletter); personal email, no company",
+        "title_function": "other",
+        "title_seniority": "unknown"
+       },
+       {
+        "id": "606509626054",
+        "company": "Ferro Labs",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:31.590Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "mateo@ferro-labs.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Mateo",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606509626054",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "sales development rep",
+        "last_submission_id": "fcf35d01",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Rossi",
+        "lead_score": "60",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 35 (size 300, individual, buyer function); intent 25 (contact form, said \"evaluating\"); midmarket, high intent",
+        "title_function": "sales",
+        "title_seniority": "ic"
+       },
+       {
+        "id": "606619633345",
+        "company": "PixelCrate",
+        "country": "AU",
+        "createdate": "2026-11-24T03:47:59.123Z",
+        "decision_note": "hygiene live check: no_budget",
+        "decision_queue": "smb_ae",
+        "email": "ben@pixelcrate.example.com",
+        "first_touch_source": "meta",
+        "firstname": "Ben",
+        "hs_lead_status": "BAD_TIMING",
+        "hs_object_id": "606619633345",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "CEO",
+        "last_submission_id": "6f5e3b68",
+        "last_touch_source": "meta",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Taylor",
+        "lead_score": "75",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "2027-05-23",
+        "recycled_at": null,
+        "rejection_reason": "no_budget",
+        "rep_decision": "reject",
+        "routed_to": "nurture",
+        "routing_reason": "fit 40 (size 25, exec); intent 35 (pricing page, said \"Ready to buy\"); rejected by a rep (no_budget): stays in nurture until the recycle date 2027-05-23",
+        "title_function": "founder",
+        "title_seniority": "exec"
+       },
+       {
+        "id": "606488656594",
+        "company": "asdf",
+        "country": "AE",
+        "createdate": "2026-11-24T03:48:41.527Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "omar@test.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Omar",
+        "hs_lead_status": "UNQUALIFIED",
+        "hs_object_id": "606488656594",
+        "hubspot_owner_id": null,
+        "jobtitle": "asdf",
+        "last_submission_id": "c5384d1c",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Haddad",
+        "lead_score": "35",
+        "lifecyclestage": "other",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "disqualified",
+        "routing_reason": "fit 10 (size unknown, individual); intent 25 (demo form); junk or test submission",
+        "title_function": "other",
+        "title_seniority": "unknown"
+       },
+       {
+        "id": "606497852142",
+        "company": "Kestrel Analytics",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:22.216Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "olivia@kestrel-analytics.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Olivia",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606497852142",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sr. Dir, RevOps",
+        "last_submission_id": "aa3fa301",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Grant",
+        "lead_score": "60",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "midmarket_ae",
+        "routing_reason": "fit 35 (size 140, individual, buyer function); intent 25 (demo form); midmarket, high intent",
+        "title_function": "revops-ops",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606388276973",
+        "company": "Greenline Energy",
+        "country": "NG",
+        "createdate": "2026-11-24T03:47:53.683Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "aisha@greenline-energy.example.com",
+        "first_touch_source": "bing",
+        "firstname": "Aisha",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606388276973",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "IT Procurement Lead",
+        "last_submission_id": "5993b6e3",
+        "last_touch_source": "bing",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Bello",
+        "lead_score": "67",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 42 (size 1100, manager); intent 25 (contact form, said \"security questionnaire\"); contact already owned, kept with the same queue",
+        "title_function": "it",
+        "title_seniority": "manager"
+       },
+       {
+        "id": "606391863032",
+        "company": "Lumen Health",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:19.189Z",
+        "decision_note": null,
+        "decision_queue": null,
+        "email": "priya@lumen-health.example.com",
+        "first_touch_source": "linkedin",
+        "firstname": "Priya",
+        "hs_lead_status": "NEW",
+        "hs_object_id": "606391863032",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Director of Revenue Operations",
+        "last_submission_id": "487efdae",
+        "last_touch_source": "linkedin",
+        "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+        "lastname": "Nair",
+        "lead_score": "95",
+        "lifecyclestage": "opportunity",
+        "recycle_date": null,
+        "recycled_at": null,
+        "rejection_reason": null,
+        "rep_decision": null,
+        "routed_to": "enterprise_ae",
+        "routing_reason": "fit 55 (size 8500, director, buyer function); intent 40 (demo form, said \"Evaluating\"); contact already owned, kept with the same queue",
+        "title_function": "revops-ops",
+        "title_seniority": "director"
+       },
+       {
+        "id": "606490640080",
+        "company": "Kraftwerk Tools",
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:48.707Z",
+        "decision_note": "hygiene live check: too_small",
+        "decision_queue": "midmarket_ae",
+        "email": "jonas@kraftwerk-tools.example.com",
+        "first_touch_source": "direct",
+        "firstname": "Jonas",
+        "hs_lead_status": "OPEN",
+        "hs_object_id": "606490640080",
+        "hubspot_owner_id": "104848122",
+        "jobtitle": "Sales Manager",
+        "last_submission_id": "4633ae6b",
+        "last_touch_source": "direct",
+        "lastmodifieddate": "2026-11-24T03:53:23.570Z",
+        "lastname": "Weber",
+        "lead_score": "67",
+        "lifecyclestage": "opportunity",
+        "recycle_date": "",
+        "recycled_at": "2026-11-24T03:53:13.523Z",
+        "rejection_reason": "too_small",
+        "rep_decision": "reject",
+        "routed_to": "sdr",
+        "routing_reason": "recycled from nurture 2026-11-24 (recycle date 2026-11-23; rejected by midmarket_ae: too_small): SDR re-qualifies",
+        "title_function": "sales",
+        "title_seniority": "manager"
+       }
+      ],
+      "companies": [
+       {
+        "id": "374142156474",
+        "account_queue": null,
+        "country": "FR",
+        "createdate": "2026-11-24T03:48:04.650Z",
+        "domain": "maisonlune.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:16.025Z",
+        "hs_object_id": "374142156474",
+        "hubspot_owner_id": null,
+        "name": "Maison Lune",
+        "numberofemployees": "40"
+       },
+       {
+        "id": "374055242447",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:47:40.751Z",
+        "domain": "student.uni.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:47.995Z",
+        "hs_object_id": "374055242447",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       },
+       {
+        "id": "374048034520",
+        "account_queue": "midmarket_ae",
+        "country": "GB",
+        "createdate": "2026-11-24T03:51:21.479Z",
+        "domain": "kestrel-analytics.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:53:21.449Z",
+        "hs_object_id": "374048034520",
+        "hubspot_owner_id": "104848122",
+        "name": "Kestrel Analytics",
+        "numberofemployees": "140"
+       },
+       {
+        "id": "374011309803",
+        "account_queue": null,
+        "country": "GB",
+        "createdate": "2026-11-24T03:48:24.448Z",
+        "domain": "evansconsulting.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:31.371Z",
+        "hs_object_id": "374011309803",
+        "hubspot_owner_id": null,
+        "name": "Evans Consulting",
+        "numberofemployees": "1"
+       },
+       {
+        "id": "374398865124",
+        "account_queue": null,
+        "country": "EUROPE",
+        "createdate": "2026-11-24T03:51:27.404Z",
+        "domain": "cobalt-dental.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:36.126Z",
+        "hs_object_id": "374398865124",
+        "hubspot_owner_id": null,
+        "name": "Cobalt Dental",
+        "numberofemployees": "60"
+       },
+       {
+        "id": "374048034539",
+        "account_queue": null,
+        "country": "US",
+        "createdate": "2026-11-24T03:51:43.650Z",
+        "domain": "quarry-finance.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:56.130Z",
+        "hs_object_id": "374048034539",
+        "hubspot_owner_id": null,
+        "name": "Quarry Finance",
+        "numberofemployees": "45"
+       },
+       {
+        "id": "374051632860",
+        "account_queue": null,
+        "country": "SE",
+        "createdate": "2026-11-24T03:47:35.915Z",
+        "domain": "fjordsoft.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:43.737Z",
+        "hs_object_id": "374051632860",
+        "hubspot_owner_id": null,
+        "name": "Fjordsoft",
+        "numberofemployees": "230"
+       },
+       {
+        "id": "374416836288",
+        "account_queue": "smb_ae",
+        "country": "MX",
+        "createdate": "2026-11-24T03:47:23.537Z",
+        "domain": "tallerverde.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:30.354Z",
+        "hs_object_id": "374416836288",
+        "hubspot_owner_id": "104848122",
+        "name": "Taller Verde",
+        "numberofemployees": "12"
+       },
+       {
+        "id": "374416836296",
+        "account_queue": "midmarket_ae",
+        "country": "PL",
+        "createdate": "2026-11-24T03:48:19.374Z",
+        "domain": "vistula-logistics.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:58.474Z",
+        "hs_object_id": "374416836296",
+        "hubspot_owner_id": "104848122",
+        "name": "Vistula Logistics",
+        "numberofemployees": "280"
+       },
+       {
+        "id": "374416836291",
+        "account_queue": "enterprise_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:42.443Z",
+        "domain": "summit-insure.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:50.071Z",
+        "hs_object_id": "374416836291",
+        "hubspot_owner_id": "104848122",
+        "name": "Summit Insurance Group",
+        "numberofemployees": "3200"
+       },
+       {
+        "id": "374142155511",
+        "account_queue": "smb_ae",
+        "country": "AU",
+        "createdate": "2026-11-24T03:47:58.404Z",
+        "domain": "pixelcrate.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:51.680Z",
+        "hs_object_id": "374142155511",
+        "hubspot_owner_id": "104848122",
+        "name": "PixelCrate",
+        "numberofemployees": "25"
+       },
+       {
+        "id": "374398864098",
+        "account_queue": "enterprise_ae",
+        "country": "NG",
+        "createdate": "2026-11-24T03:47:53.089Z",
+        "domain": "greenline-energy.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:01.311Z",
+        "hs_object_id": "374398864098",
+        "hubspot_owner_id": "104848122",
+        "name": "Greenline Energy",
+        "numberofemployees": "1100"
+       },
+       {
+        "id": "374078614209",
+        "account_queue": "smb_ae",
+        "country": "GB",
+        "createdate": "2026-11-24T03:47:28.618Z",
+        "domain": "brightpath-edu.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:39.732Z",
+        "hs_object_id": "374078614209",
+        "hubspot_owner_id": "104848122",
+        "name": "BrightPath Learning",
+        "numberofemployees": "95"
+       },
+       {
+        "id": "374025721548",
+        "account_queue": null,
+        "country": "DE",
+        "createdate": "2026-11-24T03:51:39.446Z",
+        "domain": "nordhafen.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:48.721Z",
+        "hs_object_id": "374025721548",
+        "hubspot_owner_id": null,
+        "name": "Nordhafen GmbH",
+        "numberofemployees": "1200"
+       },
+       {
+        "id": "374147513057",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:51:30.914Z",
+        "domain": "ferro-labs.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:41.321Z",
+        "hs_object_id": "374147513057",
+        "hubspot_owner_id": "104848122",
+        "name": "Ferro Labs",
+        "numberofemployees": "300"
+       },
+       {
+        "id": "374011309790",
+        "account_queue": "enterprise_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:18.609Z",
+        "domain": "lumen-health.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:40.216Z",
+        "hs_object_id": "374011309790",
+        "hubspot_owner_id": "104848122",
+        "name": "Lumen Health",
+        "numberofemployees": "8500"
+       },
+       {
+        "id": "374023916258",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:47:10.981Z",
+        "domain": "northwind-freight.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:22.416Z",
+        "hs_object_id": "374023916258",
+        "hubspot_owner_id": "104848122",
+        "name": "Northwind Freight",
+        "numberofemployees": "420"
+       },
+       {
+        "id": "374147513059",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:51:35.918Z",
+        "domain": "lisboa-books.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:46.728Z",
+        "hs_object_id": "374147513059",
+        "hubspot_owner_id": null,
+        "name": "Lisboa Books",
+        "numberofemployees": "8"
+       },
+       {
+        "id": "374048033489",
+        "account_queue": "midmarket_ae",
+        "country": "DE",
+        "createdate": "2026-11-24T03:47:47.413Z",
+        "domain": "kraftwerk-tools.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:52:02.935Z",
+        "hs_object_id": "374048033489",
+        "hubspot_owner_id": "104848122",
+        "name": "Kraftwerk Tools",
+        "numberofemployees": "150"
+       },
+       {
+        "id": "374080426732",
+        "account_queue": null,
+        "country": "BR",
+        "createdate": "2026-11-24T03:48:33.672Z",
+        "domain": "rapido-delivery.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:43.489Z",
+        "hs_object_id": "374080426732",
+        "hubspot_owner_id": null,
+        "name": "Rapido Delivery",
+        "numberofemployees": "75"
+       },
+       {
+        "id": "374085814978",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:48:41.853Z",
+        "domain": "test.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:50.608Z",
+        "hs_object_id": "374085814978",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       },
+       {
+        "id": "374069642938",
+        "account_queue": "enterprise_ae",
+        "country": "JP",
+        "createdate": "2026-11-24T03:48:28.651Z",
+        "domain": "harbor-retail.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:49:40.702Z",
+        "hs_object_id": "374069642938",
+        "hubspot_owner_id": "104848122",
+        "name": "Harbor Retail",
+        "numberofemployees": "15000"
+       },
+       {
+        "id": "374147513018",
+        "account_queue": "midmarket_ae",
+        "country": "US",
+        "createdate": "2026-11-24T03:48:13.947Z",
+        "domain": "orbitpay.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:51:55.575Z",
+        "hs_object_id": "374147513018",
+        "hubspot_owner_id": "104848122",
+        "name": "OrbitPay",
+        "numberofemployees": "600"
+       },
+       {
+        "id": "374040843962",
+        "account_queue": null,
+        "country": null,
+        "createdate": "2026-11-24T03:47:34.162Z",
+        "domain": "quantly.example.com",
+        "hs_lastmodifieddate": "2026-11-24T03:48:42.017Z",
+        "hs_object_id": "374040843962",
+        "hubspot_owner_id": null,
+        "name": null,
+        "numberofemployees": null
+       }
+      ],
+      "contact_companies": {
+       "606621276863": [
+        "374011309803"
+       ],
+       "606509626054": [
+        "374147513057"
+       ],
+       "606615855831": [
+        "374023916258"
+       ],
+       "606619632337": [
+        "374416836288"
+       ],
+       "606384847583": [
+        "374069642938"
+       ],
+       "606626766532": [
+        "374051632860"
+       ],
+       "606474231537": [
+        "374040843962"
+       ],
+       "606619633345": [
+        "374142155511"
+       ],
+       "606488656594": [
+        "374085814978"
+       ],
+       "606388276958": [
+        "374055242447"
+       ],
+       "606490644216": [
+        "374398865124"
+       ],
+       "606485064384": [
+        "374147513059"
+       ],
+       "606619633355": [
+        "374416836296"
+       ],
+       "606490640068": [
+        "374416836291"
+       ],
+       "606628703948": [
+        "374147513018"
+       ],
+       "606846557937": [
+        "374025721548"
+       ],
+       "606874656487": [
+        "374011309790"
+       ],
+       "606384852670": [
+        "374048034520"
+       ],
+       "606388276973": [
+        "374398864098"
+       ],
+       "606495909595": [
+        "374048034539"
+       ],
+       "606391863032": [
+        "374011309790"
+       ],
+       "606395465409": [
+        "374078614209"
+       ],
+       "606490640080": [
+        "374048033489"
+       ],
+       "606497852142": [
+        "374048034520"
+       ],
+       "606497849059": [
+        "374142156474"
+       ],
+       "606626766580": [
+        "374080426732"
+       ]
+      },
+      "contact_tasks": {
+       "606621276863": [
+        "430198825701"
+       ],
+       "606509626054": [
+        "430186440415"
+       ],
+       "606615855831": [
+        "430265605828"
+       ],
+       "606619632337": [
+        "430207608508"
+       ],
+       "606384847583": [
+        "430267034304"
+       ],
+       "606626766532": [
+        "430202134219"
+       ],
+       "606619633345": [
+        "430254438090"
+       ],
+       "606619633355": [
+        "430254444235",
+        "430270631616"
+       ],
+       "606490640068": [
+        "430200375028"
+       ],
+       "606628703948": [
+        "430247296698"
+       ],
+       "606846557937": [
+        "430598388440"
+       ],
+       "606874656487": [
+        "430171859650"
+       ],
+       "606384852670": [
+        "430209272519"
+       ],
+       "606388276973": [
+        "430188207802"
+       ],
+       "606391863032": [
+        "430247294705"
+       ],
+       "606395465409": [
+        "430186431209",
+        "430198834910"
+       ],
+       "606490640080": [
+        "430184442583",
+        "430253053668"
+       ],
+       "606497852142": [
+        "430253049547"
+       ],
+       "606497849059": [
+        "430209268418"
+       ]
+      },
+      "company_contacts": {
+       "374147513018": [
+        "606628703948"
+       ],
+       "374069642938": [
+        "606384847583"
+       ],
+       "374416836296": [
+        "606619633355"
+       ],
+       "374078614209": [
+        "606395465409"
+       ],
+       "374023916258": [
+        "606615855831"
+       ],
+       "374011309790": [
+        "606391863032",
+        "606874656487"
+       ],
+       "374048033489": [
+        "606490640080"
+       ],
+       "374416836288": [
+        "606619632337"
+       ],
+       "374416836291": [
+        "606490640068"
+       ],
+       "374048034520": [
+        "606384852670",
+        "606497852142"
+       ],
+       "374025721548": [
+        "606846557937"
+       ],
+       "374142156474": [
+        "606497849059"
+       ],
+       "374011309803": [
+        "606621276863"
+       ],
+       "374085814978": [
+        "606488656594"
+       ],
+       "374080426732": [
+        "606626766580"
+       ],
+       "374055242447": [
+        "606388276958"
+       ],
+       "374147513059": [
+        "606485064384"
+       ],
+       "374398865124": [
+        "606490644216"
+       ],
+       "374147513057": [
+        "606509626054"
+       ],
+       "374142155511": [
+        "606619633345"
+       ],
+       "374398864098": [
+        "606388276973"
+       ],
+       "374048034539": [
+        "606495909595"
+       ],
+       "374051632860": [
+        "606626766532"
+       ],
+       "374040843962": [
+        "606474231537"
+       ]
+      },
+      "company_deals": {
+       "374147513018": [
+        "375903755975"
+       ],
+       "374069642938": [
+        "375905592007"
+       ],
+       "374416836296": [
+        "375895115454"
+       ],
+       "374078614209": [
+        "375875276519",
+        "376186097377"
+       ],
+       "374023916258": [
+        "375884289770"
+       ],
+       "374011309790": [
+        "375886132939",
+        "375896911560"
+       ],
+       "374048033489": [
+        "375864487640"
+       ],
+       "374416836288": [
+        "375895114477"
+       ],
+       "374416836291": [
+        "375860880072"
+       ],
+       "374048034520": [
+        "375886134986",
+        "375919979216"
+       ],
+       "374147513057": [
+        "375875277527"
+       ],
+       "374142155511": [
+        "375921764029"
+       ],
+       "374398864098": [
+        "376203757295"
+       ]
+      },
+      "tasks": [
+       {
+        "id": "430247294705",
+        "subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:18.196Z"
+       },
+       {
+        "id": "430265605828",
+        "subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:10.560Z"
+       },
+       {
+        "id": "430186440415",
+        "subject": "[midmarket_ae] First touch: Mateo Rossi, Ferro Labs",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:30.535Z"
+       },
+       {
+        "id": "430202134219",
+        "subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:47:35.503Z"
+       },
+       {
+        "id": "430184442583",
+        "subject": "[midmarket_ae] First touch: Jonas Weber, Kraftwerk Tools",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:47:47.030Z"
+       },
+       {
+        "id": "430198834910",
+        "subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T07:52:36.387Z"
+       },
+       {
+        "id": "430253053668",
+        "subject": "[sdr] First touch: Jonas Weber, Kraftwerk Tools",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:53:13.523Z"
+       },
+       {
+        "id": "430209268418",
+        "subject": "[sdr] First touch: Chloe Dubois, Maison Lune",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:48:04.231Z"
+       },
+       {
+        "id": "430200375028",
+        "subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:42.057Z"
+       },
+       {
+        "id": "430186431209",
+        "subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+        "status": "COMPLETED",
+        "due": "2026-11-24T07:47:28.208Z"
+       },
+       {
+        "id": "430209272519",
+        "subject": "[midmarket_ae] First touch: James Whitfield, Kestrel Analytics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:21.072Z"
+       },
+       {
+        "id": "430171859650",
+        "subject": "[enterprise_ae] First touch: Grace Kim, Lumen Health",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:48:36.688Z"
+       },
+       {
+        "id": "430254444235",
+        "subject": "[sdr] First touch: Nina Kowalski, Vistula Logistics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:51:56.916Z"
+       },
+       {
+        "id": "430247296698",
+        "subject": "[midmarket_ae] First touch: Ravi Shah, OrbitPay",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:48:10.669Z"
+       },
+       {
+        "id": "430253049547",
+        "subject": "[midmarket_ae] First touch: Olivia Grant, Kestrel Analytics",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:51:21.214Z"
+       },
+       {
+        "id": "430188207802",
+        "subject": "[enterprise_ae] First touch: Aisha Bello, Greenline Energy",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:47:52.717Z"
+       },
+       {
+        "id": "430198825701",
+        "subject": "[partnerships] First touch: Mark Evans, Evans Consulting",
+        "status": "NOT_STARTED",
+        "due": "2026-11-26T03:48:24.029Z"
+       },
+       {
+        "id": "430267034304",
+        "subject": "[enterprise_ae] First touch: Yuki Tanaka, Harbor Retail",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T04:48:28.256Z"
+       },
+       {
+        "id": "430270631616",
+        "subject": "[midmarket_ae] First touch: Nina Kowalski, Vistula Logistics",
+        "status": "COMPLETED",
+        "due": "2026-11-24T04:48:18.959Z"
+       },
+       {
+        "id": "430207608508",
+        "subject": "[smb_ae] First touch: Carlos Ruiz, Taller Verde",
+        "status": "NOT_STARTED",
+        "due": "2026-11-24T07:47:23.147Z"
+       },
+       {
+        "id": "430598388440",
+        "subject": "[sdr] First touch: Kai Schulz, Nordhafen GmbH",
+        "status": "NOT_STARTED",
+        "due": "2026-11-25T03:51:39.033Z"
+       },
+       {
+        "id": "430254438090",
+        "subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+        "status": "COMPLETED",
+        "due": "2026-11-24T07:47:57.972Z"
+       }
+      ]
+     },
+     "wrote": {
+      "companies_updated": [],
+      "contacts_linked": 0,
+      "deals_linked": 0,
+      "archived": [],
+      "tasks_created": [],
+      "contacts_updated": []
+     }
+    }
+   }
+  }
+ },
+ "lifted": {
+  "ran_at": "2026-11-24T03:54:38.953Z",
+  "again": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (bad_timing): smb_ae -> nurture",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606395465409",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T03:54:35.162Z",
+     "rejection_reason": "bad_timing",
+     "decision_queue": "smb_ae",
+     "decision_note": "gap (a) live check: lifted, then bad_timing again",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-02-22"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "376186097377",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "bad_timing: gap (a) live check: lifted, then bad_timing again",
+      "closedate": "2026-11-24T03:54:35.162Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430198834910",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: company already owned by this queue; bad_timing rejection lifted: buying signal in the new form.\nThey wrote: \"Our timing changed: need a call this week.\"\nRep decision: reject (bad_timing) (2026-11-24T03:54:35.162Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606395465409",
+   "stored": {
+    "contact": {
+     "id": "606395465409",
+     "accepted_at": null,
+     "company": "BrightPath Learning",
+     "createdate": "2026-11-24T03:47:29.216Z",
+     "decision_note": "hygiene live check: bad_timing",
+     "decision_queue": "smb_ae",
+     "email": "hannah@brightpath-edu.example.com",
+     "firstname": "Hannah",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606395465409",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:53:22.037Z",
+     "lastname": "Okafor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": "2027-02-22",
+     "rejected_at": "2026-11-24T03:51:46.758Z",
+     "rejection_reason": "bad_timing",
+     "rep_decision": "reject",
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375875276519",
+      "amount": "4800",
+      "closed_lost_reason": "bad_timing: hygiene live check: bad_timing",
+      "closedate": "2026-11-24T03:51:46.758Z",
+      "createdate": "2026-11-24T03:47:30.450Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T03:51:52.018Z",
+      "hs_object_id": "375875276519",
+      "pipeline": "default"
+     },
+     {
+      "id": "376186097377",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T03:52:36.387Z",
+      "createdate": "2026-11-24T03:52:37.987Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T03:53:45.876Z",
+      "hs_object_id": "376186097377",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430198834910",
+      "hs_createdate": "2026-11-24T03:52:38.718Z",
+      "hs_lastmodifieddate": "2026-11-24T03:52:40.841Z",
+      "hs_object_id": "430198834910",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: company already owned by this queue; bad_timing rejection lifted: buying signal in the new form.\nThey wrote: \"Our timing changed: need a call this week.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T07:52:36.387Z"
+     },
+     {
+      "id": "430186431209",
+      "hs_createdate": "2026-11-24T03:47:31.154Z",
+      "hs_lastmodifieddate": "2026-11-24T03:51:48.067Z",
+      "hs_object_id": "430186431209",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"\nRep decision: reject (bad_timing) (2026-11-24T03:51:46.758Z).",
+      "hs_task_completion_date": "2026-11-24T03:51:47.776Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T07:47:28.208Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "376186097377"
+    ],
+    "tasks_completed": [
+     "430198834910"
+    ],
+    "task_created": null
+   }
+  },
+  "resend": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (bad_timing) at 2026-11-24T03:54:35.162Z; nothing changed",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": "606395465409",
+   "stored": {
+    "contact": {
+     "id": "606395465409",
+     "accepted_at": null,
+     "company": "BrightPath Learning",
+     "createdate": "2026-11-24T03:47:29.216Z",
+     "decision_note": "gap (a) live check: lifted, then bad_timing again",
+     "decision_queue": "smb_ae",
+     "email": "hannah@brightpath-edu.example.com",
+     "firstname": "Hannah",
+     "hs_lead_status": "BAD_TIMING",
+     "hs_object_id": "606395465409",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T03:54:36.765Z",
+     "lastname": "Okafor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": "2027-02-22",
+     "rejected_at": "2026-11-24T03:54:35.162Z",
+     "rejection_reason": "bad_timing",
+     "rep_decision": "reject",
+     "routed_to": "nurture"
+    },
+    "deals": [
+     {
+      "id": "376186097377",
+      "amount": "4800",
+      "closed_lost_reason": "bad_timing: gap (a) live check: lifted, then bad_timing again",
+      "closedate": "2026-11-24T03:54:35.162Z",
+      "createdate": "2026-11-24T03:52:37.987Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T03:54:37.598Z",
+      "hs_object_id": "376186097377",
+      "pipeline": "default"
+     },
+     {
+      "id": "375875276519",
+      "amount": "4800",
+      "closed_lost_reason": "bad_timing: hygiene live check: bad_timing",
+      "closedate": "2026-11-24T03:51:46.758Z",
+      "createdate": "2026-11-24T03:47:30.450Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T03:51:52.018Z",
+      "hs_object_id": "375875276519",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430198834910",
+      "hs_createdate": "2026-11-24T03:52:38.718Z",
+      "hs_lastmodifieddate": "2026-11-24T03:54:36.558Z",
+      "hs_object_id": "430198834910",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: company already owned by this queue; bad_timing rejection lifted: buying signal in the new form.\nThey wrote: \"Our timing changed: need a call this week.\"\nRep decision: reject (bad_timing) (2026-11-24T03:54:35.162Z).",
+      "hs_task_completion_date": "2026-11-24T03:54:36.150Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T07:52:36.387Z"
+     },
+     {
+      "id": "430186431209",
+      "hs_createdate": "2026-11-24T03:47:31.154Z",
+      "hs_lastmodifieddate": "2026-11-24T03:51:48.067Z",
+      "hs_object_id": "430186431209",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"\nRep decision: reject (bad_timing) (2026-11-24T03:51:46.758Z).",
+      "hs_task_completion_date": "2026-11-24T03:51:47.776Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T07:47:28.208Z"
+     }
+    ]
+   }
+  },
+  "checks": {
+   "gap (a): lifted L05 (smb_ae, old reject bad_timing) rejected for bad_timing again -> 200, a new decision: smb_ae -> nurture, its new deal closed lost": true,
+   "gap (a): the same reject resent -> 200 'already recorded', nothing written": true
+  }
+ }
+}

@@ -1,0 +1,8 @@
+id,first_name,last_name,email,company,domain,employees,job_title,country,source,message,utm_source,utm_medium,utm_campaign
+H01,Olivia,Grant,olivia@kestrel-analytics.example.com,Kestrel Analytics,kestrel-analytics.example.com,140,"Sr. Dir, RevOps",United Kingdom,demo form,"Comparing routing tools, want to see lead ownership rules.",linkedin,paid social,kestrel_test
+H02,James,Whitfield,james@kestrel-analytics.example.com,Kestrel Analytics,kestrel-analytics.example.com,140,Co-founder & CEO, uk ,pricing page,"What does it cost for 20 seats?",google,cpc,pricing
+H03,Dana,Brooks,dana@cobalt-dental.example.com,Cobalt Dental,cobalt-dental.example.com,60,"VP, Marketing",Europe,webinar,,,,
+H04,Mateo,Rossi,mateo@ferro-labs.example.com,Ferro Labs,ferro-labs.example.com,300,sales development rep,usa,contact form,"Looking for a tool for my team, evaluating vendors.",,,
+H05,Ines,Duarte,ines@lisboa-books.example.com,Lisboa Books,lisboa-books.example.com,8,,,newsletter,,newsletter,email,weekly_digest
+H06,Kai,Schulz,kai@nordhafen.example.com,Nordhafen GmbH,nordhafen.example.com,1200,Head of IT,Deutschland,content download,"Reading up on CRM data quality.",,,
+H07,Lena,Park,lena@quarry-finance.example.com,Quarry Finance,quarry-finance.example.com,45,CFO,US,contact form,,,,

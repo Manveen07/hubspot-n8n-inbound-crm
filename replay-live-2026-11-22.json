@@ -1,0 +1,754 @@
+{
+ "auto_made_companies": [
+  "L06",
+  "L08",
+  "L20"
+ ],
+ "ran_at": "2026-11-22T17:41:58.692Z",
+ "checks": {
+  "all 40 posts answered 200": true,
+  "live queue, score, company action = offline for 20/20": true,
+  "pass 1: 20 contacts, 15 companies, 12 deals, 14 tasks": true,
+  "pass 2: 0 new contacts": true,
+  "pass 2: 0 companies, 0 deals, 0 tasks created": true,
+  "pass 2: 20/20 flagged duplicate": true,
+  "pass 2: exactly 1 company per business domain": true,
+  "bad input gets 400": true
+ },
+ "want": {
+  "companies": 15,
+  "deals": 12,
+  "tasks": 14
+ },
+ "got": {
+  "companies": 15,
+  "deals": 12,
+  "tasks": 14
+ },
+ "mismatches": [],
+ "errors": [],
+ "first": [
+  {
+   "id": "L01",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 80,
+   "reasons": [
+    "fit 55 (size 420, exec, buyer function)",
+    "intent 25 (demo form)",
+    "midmarket, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605234872056",
+   "company_action": "create",
+   "company_id": "373382882020",
+   "company_matches": 0,
+   "deal_id": "374624522954",
+   "task_id": "429440579312"
+  },
+  {
+   "id": "L02",
+   "status": 200,
+   "queue": "nurture",
+   "score": 12,
+   "reasons": [
+    "fit 10 (size unknown, individual)",
+    "intent 2 (newsletter)",
+    "personal email, no company"
+   ],
+   "duplicate": false,
+   "contact_id": "605435528908",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L03",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 95,
+   "reasons": [
+    "fit 55 (size 8500, director, buyer function)",
+    "intent 40 (demo form, said \"Evaluating\")",
+    "enterprise, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605440827093",
+   "company_action": "create",
+   "company_id": "373369316051",
+   "company_matches": 0,
+   "deal_id": "375217136360",
+   "task_id": "429326784238"
+  },
+  {
+   "id": "L04",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 53,
+   "reasons": [
+    "fit 33 (size 12, exec)",
+    "intent 20 (pricing page)",
+    "smb, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605440906975",
+   "company_action": "create",
+   "company_id": "373379152589",
+   "company_matches": 0,
+   "deal_id": "374675004118",
+   "task_id": "429403443952"
+  },
+  {
+   "id": "L05",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 80,
+   "reasons": [
+    "fit 40 (size 95, director, buyer function)",
+    "intent 40 (demo form, said \"this week\")",
+    "smb, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605232440046",
+   "company_action": "create",
+   "company_id": "373371835114",
+   "company_matches": 0,
+   "deal_id": "375135281908",
+   "task_id": "429440519877"
+  },
+  {
+   "id": "L06",
+   "status": 200,
+   "queue": "disqualified",
+   "score": 45,
+   "reasons": [
+    "fit 20 (size 60, individual)",
+    "intent 25 (demo form)",
+    "competitor domain"
+   ],
+   "duplicate": false,
+   "contact_id": "605438730980",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L07",
+   "status": 200,
+   "queue": "sdr",
+   "score": 52,
+   "reasons": [
+    "fit 42 (size 230, manager, buyer function)",
+    "intent 10 (webinar)",
+    "midmarket, low intent, SDR qualifies first"
+   ],
+   "duplicate": false,
+   "contact_id": "605406093032",
+   "company_action": "create",
+   "company_id": "373369301737",
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": "429339765468"
+  },
+  {
+   "id": "L08",
+   "status": 200,
+   "queue": "nurture",
+   "score": 10,
+   "reasons": [
+    "fit 5 (size unknown, individual)",
+    "intent 5 (content download)",
+    "student"
+   ],
+   "duplicate": false,
+   "contact_id": "605405937371",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L09",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 100,
+   "reasons": [
+    "fit 60 (size 3200, exec, buyer function)",
+    "intent 40 (demo form, said \"Need a call\")",
+    "enterprise, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605393495798",
+   "company_action": "create",
+   "company_id": "373375451871",
+   "company_matches": 0,
+   "deal_id": "375212757742",
+   "task_id": "429451676378"
+  },
+  {
+   "id": "L10",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 67,
+   "reasons": [
+    "fit 42 (size 150, manager, buyer function)",
+    "intent 25 (demo form)",
+    "midmarket, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605440642778",
+   "company_action": "create",
+   "company_id": "373381077711",
+   "company_matches": 0,
+   "deal_id": "374654928631",
+   "task_id": "429440252639"
+  },
+  {
+   "id": "L11",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 67,
+   "reasons": [
+    "fit 42 (size 1100, manager)",
+    "intent 25 (contact form, said \"security questionnaire\")",
+    "enterprise, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605406019292",
+   "company_action": "create",
+   "company_id": "373381077713",
+   "company_matches": 0,
+   "deal_id": "374599449304",
+   "task_id": "429394409155"
+  },
+  {
+   "id": "L12",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 75,
+   "reasons": [
+    "fit 40 (size 25, exec)",
+    "intent 35 (pricing page, said \"Ready to buy\")",
+    "smb, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605429483234",
+   "company_action": "create",
+   "company_id": "373381077715",
+   "company_matches": 0,
+   "deal_id": "374653384430",
+   "task_id": "429397954274"
+  },
+  {
+   "id": "L13",
+   "status": 200,
+   "queue": "nurture",
+   "score": 37,
+   "reasons": [
+    "fit 27 (size 40, manager)",
+    "intent 10 (contact form)",
+    "small company, low intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605391765187",
+   "company_action": "create",
+   "company_id": "373369301739",
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L14",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 90,
+   "reasons": [
+    "fit 50 (size 600, director, buyer function)",
+    "intent 40 (demo form, said \"Q1\")",
+    "midmarket, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605234874074",
+   "company_action": "create",
+   "company_id": "373382972099",
+   "company_matches": 0,
+   "deal_id": "375168088773",
+   "task_id": "429449079491"
+  },
+  {
+   "id": "L15",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 70,
+   "reasons": [
+    "fit 45 (size 280, director)",
+    "intent 25 (demo form)",
+    "midmarket, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605435584236",
+   "company_action": "create",
+   "company_id": "373369238202",
+   "company_matches": 0,
+   "deal_id": "375210960576",
+   "task_id": "429407246031"
+  },
+  {
+   "id": "L16",
+   "status": 200,
+   "queue": "partnerships",
+   "score": 18,
+   "reasons": [
+    "fit 8 (size 1, individual)",
+    "intent 10 (partner form)",
+    "partner or referral ask"
+   ],
+   "duplicate": false,
+   "contact_id": "605451184839",
+   "company_action": "create",
+   "company_id": "373369139909",
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": "429376541418"
+  },
+  {
+   "id": "L17",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 72,
+   "reasons": [
+    "fit 47 (size 15000, manager, buyer function)",
+    "intent 25 (demo form)",
+    "enterprise, high intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605406020284",
+   "company_action": "create",
+   "company_id": "373371835125",
+   "company_matches": 0,
+   "deal_id": "375183895226",
+   "task_id": "429403446974"
+  },
+  {
+   "id": "L18",
+   "status": 200,
+   "queue": "nurture",
+   "score": 35,
+   "reasons": [
+    "fit 25 (size 75, individual, buyer function)",
+    "intent 10 (webinar)",
+    "small company, low intent"
+   ],
+   "duplicate": false,
+   "contact_id": "605451184861",
+   "company_action": "create",
+   "company_id": "373356027608",
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L19",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 65,
+   "reasons": [
+    "fit 40 (size 8500, individual, buyer function)",
+    "intent 25 (demo form)",
+    "company already owned by this queue"
+   ],
+   "duplicate": false,
+   "contact_id": "605440727749",
+   "company_action": "link",
+   "company_id": "373369316051",
+   "company_matches": 1,
+   "deal_id": "374667723512",
+   "task_id": "429400562423"
+  },
+  {
+   "id": "L20",
+   "status": 200,
+   "queue": "disqualified",
+   "score": 35,
+   "reasons": [
+    "fit 10 (size unknown, individual)",
+    "intent 25 (demo form)",
+    "junk or test submission"
+   ],
+   "duplicate": false,
+   "contact_id": "605438734051",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  }
+ ],
+ "second": [
+  {
+   "id": "L01",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 80,
+   "reasons": [
+    "fit 55 (size 420, exec, buyer function)",
+    "intent 25 (demo form)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605234872056",
+   "company_action": "link",
+   "company_id": "373382882020",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L02",
+   "status": 200,
+   "queue": "nurture",
+   "score": 12,
+   "reasons": [
+    "fit 10 (size unknown, individual)",
+    "intent 2 (newsletter)",
+    "personal email, no company"
+   ],
+   "duplicate": true,
+   "contact_id": "605435528908",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 0,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L03",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 95,
+   "reasons": [
+    "fit 55 (size 8500, director, buyer function)",
+    "intent 40 (demo form, said \"Evaluating\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605440827093",
+   "company_action": "link",
+   "company_id": "373369316051",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L04",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 53,
+   "reasons": [
+    "fit 33 (size 12, exec)",
+    "intent 20 (pricing page)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605440906975",
+   "company_action": "link",
+   "company_id": "373379152589",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L05",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 80,
+   "reasons": [
+    "fit 40 (size 95, director, buyer function)",
+    "intent 40 (demo form, said \"this week\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605232440046",
+   "company_action": "link",
+   "company_id": "373371835114",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L06",
+   "status": 200,
+   "queue": "disqualified",
+   "score": 45,
+   "reasons": [
+    "fit 20 (size 60, individual)",
+    "intent 25 (demo form)",
+    "competitor domain"
+   ],
+   "duplicate": true,
+   "contact_id": "605438730980",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L07",
+   "status": 200,
+   "queue": "sdr",
+   "score": 52,
+   "reasons": [
+    "fit 42 (size 230, manager, buyer function)",
+    "intent 10 (webinar)",
+    "midmarket, low intent, SDR qualifies first"
+   ],
+   "duplicate": true,
+   "contact_id": "605406093032",
+   "company_action": "link",
+   "company_id": "373369301737",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L08",
+   "status": 200,
+   "queue": "nurture",
+   "score": 10,
+   "reasons": [
+    "fit 5 (size unknown, individual)",
+    "intent 5 (content download)",
+    "student"
+   ],
+   "duplicate": true,
+   "contact_id": "605405937371",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L09",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 100,
+   "reasons": [
+    "fit 60 (size 3200, exec, buyer function)",
+    "intent 40 (demo form, said \"Need a call\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605393495798",
+   "company_action": "link",
+   "company_id": "373375451871",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L10",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 67,
+   "reasons": [
+    "fit 42 (size 150, manager, buyer function)",
+    "intent 25 (demo form)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605440642778",
+   "company_action": "link",
+   "company_id": "373381077711",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L11",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 67,
+   "reasons": [
+    "fit 42 (size 1100, manager)",
+    "intent 25 (contact form, said \"security questionnaire\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605406019292",
+   "company_action": "link",
+   "company_id": "373381077713",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L12",
+   "status": 200,
+   "queue": "smb_ae",
+   "score": 75,
+   "reasons": [
+    "fit 40 (size 25, exec)",
+    "intent 35 (pricing page, said \"Ready to buy\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605429483234",
+   "company_action": "link",
+   "company_id": "373381077715",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L13",
+   "status": 200,
+   "queue": "nurture",
+   "score": 37,
+   "reasons": [
+    "fit 27 (size 40, manager)",
+    "intent 10 (contact form)",
+    "small company, low intent"
+   ],
+   "duplicate": true,
+   "contact_id": "605391765187",
+   "company_action": "link",
+   "company_id": "373369301739",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L14",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 90,
+   "reasons": [
+    "fit 50 (size 600, director, buyer function)",
+    "intent 40 (demo form, said \"Q1\")",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605234874074",
+   "company_action": "link",
+   "company_id": "373382972099",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L15",
+   "status": 200,
+   "queue": "midmarket_ae",
+   "score": 70,
+   "reasons": [
+    "fit 45 (size 280, director)",
+    "intent 25 (demo form)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605435584236",
+   "company_action": "link",
+   "company_id": "373369238202",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L16",
+   "status": 200,
+   "queue": "partnerships",
+   "score": 18,
+   "reasons": [
+    "fit 8 (size 1, individual)",
+    "intent 10 (partner form)",
+    "partner or referral ask"
+   ],
+   "duplicate": true,
+   "contact_id": "605451184839",
+   "company_action": "link",
+   "company_id": "373369139909",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L17",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 72,
+   "reasons": [
+    "fit 47 (size 15000, manager, buyer function)",
+    "intent 25 (demo form)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605406020284",
+   "company_action": "link",
+   "company_id": "373371835125",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L18",
+   "status": 200,
+   "queue": "nurture",
+   "score": 35,
+   "reasons": [
+    "fit 25 (size 75, individual, buyer function)",
+    "intent 10 (webinar)",
+    "small company, low intent"
+   ],
+   "duplicate": true,
+   "contact_id": "605451184861",
+   "company_action": "link",
+   "company_id": "373356027608",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L19",
+   "status": 200,
+   "queue": "enterprise_ae",
+   "score": 65,
+   "reasons": [
+    "fit 40 (size 8500, individual, buyer function)",
+    "intent 25 (demo form)",
+    "contact already owned, kept with the same queue"
+   ],
+   "duplicate": true,
+   "contact_id": "605440727749",
+   "company_action": "link",
+   "company_id": "373369316051",
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  },
+  {
+   "id": "L20",
+   "status": 200,
+   "queue": "disqualified",
+   "score": 35,
+   "reasons": [
+    "fit 10 (size unknown, individual)",
+    "intent 25 (demo form)",
+    "junk or test submission"
+   ],
+   "duplicate": true,
+   "contact_id": "605438734051",
+   "company_action": "none",
+   "company_id": null,
+   "company_matches": 1,
+   "deal_id": null,
+   "task_id": null
+  }
+ ]
+}

@@ -1,0 +1,1015 @@
+{
+ "name": "Inbound lead routing (portfolio demo)",
+ "nodes": [
+  {
+   "name": "Form submission",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "inbound-lead-demo",
+    "responseMode": "responseNode",
+    "options": {}
+   }
+  },
+  {
+   "name": "Check key",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    60,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "language": "javaScript",
+    "jsCode": "// Shared-secret check for the two webhooks that listen (routing, rep decision): pure functions, no I/O.\n// The caller sends the key in an `x-demo-key` header; the workflow holds only its SHA-256 (deploy.py computes it from\n// INBOUND_DEMO_WEBHOOK_KEY in the repo .env and never writes the key or the hash to this repo). Missing or wrong key: 401.\n// SHA-256 is written out here because n8n's Code node can't require('crypto') on a default install.\n\nconst WEBHOOK_KEY = { header: \"x-demo-key\", minLength: 16 };\n\nfunction sha256Hex(text) {\n  const bytes = [...new TextEncoder().encode(String(text))];\n  const K = [];\n  const H = [];\n  const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;\n  for (let n = 2, found = 0; found < 64; n++) {\n    let prime = true;\n    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }\n    if (!prime) continue;\n    if (found < 8) H.push(frac(Math.pow(n, 1 / 2)));\n    K.push(frac(Math.pow(n, 1 / 3)));\n    found++;\n  }\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  for (let i = 7; i >= 0; i--) bytes.push(Math.floor(bitLen / Math.pow(2, i * 8)) & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let off = 0; off < bytes.length; off += 64) {\n    for (let i = 0; i < 16; i++) w[i] = (bytes[off + 4 * i] << 24) | (bytes[off + 4 * i + 1] << 16) | (bytes[off + 4 * i + 2] << 8) | bytes[off + 4 * i + 3];\n    for (let i = 16; i < 64; i++) {\n      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);\n      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);\n      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let i = 0; i < 64; i++) {\n      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;\n      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      [h, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];\n    }\n    const add = [a, b, c, d, e, f, g, h];\n    for (let i = 0; i < 8; i++) H[i] = (H[i] + add[i]) >>> 0;\n  }\n  return H.map((x) => x.toString(16).padStart(8, \"0\")).join(\"\");\n}\n\n// headers: the webhook's request headers (n8n lowercases the names); expectedHash: the key's SHA-256 in hex\nfunction keyOk(headers, expectedHash) {\n  const v = headers?.[WEBHOOK_KEY.header];\n  if (typeof v !== \"string\" || v.length < WEBHOOK_KEY.minLength) return false;\n  if (!/^[0-9a-f]{64}$/.test(String(expectedHash))) return false; // a workflow deployed without a key lets nothing in\n  return sha256Hex(v) === expectedHash;\n}\n\nreturn { json: { key_ok: keyOk($json.headers, '__KEY_SHA256__'), body: $json.body } };\n"
+   }
+  },
+  {
+   "name": "Key ok?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    170,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.key_ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Respond 401",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    280,
+    560
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ status: 401, error: \"missing or wrong x-demo-key header\" }) }}",
+    "options": {
+     "responseCode": 401
+    }
+   }
+  },
+  {
+   "name": "Check input",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "language": "javaScript",
+    "jsCode": "\nconst b = $json.body || {};\nconst email = String(b.email || '').trim().toLowerCase();\nconst errors = [];\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push('email missing or malformed');\nif (!String(b.source || '').trim()) errors.push('source missing');\nreturn { json: { ok: errors.length === 0, errors, email, domain: (String(b.domain || '').trim() || email.split('@')[1] || '').toLowerCase() } };\n"
+   }
+  },
+  {
+   "name": "Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Respond 400",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    500
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ errors: $json.errors }) }}",
+    "options": {
+     "responseCode": 400
+    }
+   }
+  },
+  {
+   "name": "Find contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"email\", operator: \"EQ\", value: $json.email }] }], properties: [\"routed_to\", \"lifecyclestage\", \"last_submission_id\", \"first_touch_source\", \"first_touch_medium\", \"first_touch_campaign\", \"first_touch_at\", \"last_touch_source\", \"last_touch_medium\", \"last_touch_campaign\", \"last_touch_at\", \"rep_decision\", \"rejection_reason\", \"recycle_date\"], limit: 1 }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Existing contact?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    770,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ Boolean(($(\"Find contact\").first().json.results || [])[0]) }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Contact deals",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    880,
+    60
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "=https://api.hubapi.com/crm/v4/objects/contacts/{{ ($(\"Find contact\").first().json.results || [])[0].id }}/associations/deals?limit=100",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Deal stages",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    990,
+    60
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"dealstage\"], inputs: (($(\"Contact deals\").first().json.body || {}).results || []).map(r => ({ id: String(r.toObjectId) })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Find company",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/companies/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"domain\", operator: \"EQ\", value: $(\"Check input\").first().json.domain }] }], properties: [\"domain\", \"name\", \"account_queue\", \"numberofemployees\", \"country\"], sorts: [{ propertyName: \"createdate\", direction: \"ASCENDING\" }], limit: 1 }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Get owner",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1210,
+    200
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "https://api.hubapi.com/crm/v3/owners/?limit=1",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Score and route",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1320,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Inbound lead routing: one pure function, no I/O.\n// deploy.py pastes this file (plus glue.js) into the n8n Code node, so the tests here test what runs in n8n.\n// Rules in plain words: RULES.md.\n\nconst CONFIG = {\n  freeMailDomains: [\"gmail.com\", \"yahoo.com\", \"hotmail.com\", \"outlook.com\", \"icloud.com\", \"proton.me\", \"aol.com\"],\n  competitorDomains: [\"quantly.example.com\"],\n  highIntentSources: [\"demo form\", \"pricing page\"],\n  aeQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\"],\n  // someone gathering facts for a decision-maker: a small, low-intent lead goes to sdr instead of nurture (never to an AE)\n  researchingForPhrases: [\n    \"my boss\", \"my manager\", \"my supervisor\", \"my director\", \"my ceo\", \"our ceo\", \"my founder\", \"our founder\",\n    \"asked me to find out\", \"asked to find out\", \"asked me to look into\", \"asked me to research\", \"on behalf of\",\n  ],\n  // hours until the first-touch task is due, per queue\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  lifecycleOrder: [\"subscriber\", \"lead\", \"marketingqualifiedlead\", \"salesqualifiedlead\", \"opportunity\", \"customer\", \"evangelist\", \"other\"],\n  // feature 7: ISO-3166 alpha-2 code -> the spellings forms send (compared lowercased, accents and dots dropped).\n  // Same map as hygiene.js HYGIENE.countries (a test checks): routing cleans at the door, the nightly job cleans imports and hand edits.\n  countries: {\n    US: [\"us\", \"usa\", \"united states\", \"united states of america\", \"america\"],\n    GB: [\"gb\", \"uk\", \"united kingdom\", \"great britain\", \"britain\", \"england\", \"scotland\", \"wales\"],\n    DE: [\"de\", \"germany\", \"deutschland\"],\n    FR: [\"fr\", \"france\"],\n    SE: [\"se\", \"sweden\", \"sverige\"],\n    MX: [\"mx\", \"mexico\"],\n    IN: [\"in\", \"india\"],\n    NG: [\"ng\", \"nigeria\"],\n    AU: [\"au\", \"australia\"],\n    JP: [\"jp\", \"japan\"],\n    BR: [\"br\", \"brazil\", \"brasil\"],\n    PL: [\"pl\", \"poland\", \"polska\"],\n    AE: [\"ae\", \"uae\", \"united arab emirates\"],\n  },\n  // feature 7: a rep's reject holds the lead in the queue the reject sent it to (decision.js DECISION.reasons; a test checks).\n  // nurture holds only until the recycle date; bad_timing is lifted early by a buying signal in the new form's message.\n  rejectionHolds: { not_the_buyer: \"sdr\", no_budget: \"nurture\", bad_timing: \"nurture\", too_small: \"nurture\", spam_or_competitor: \"disqualified\" },\n  liftedBySignal: [\"bad_timing\"],\n};\n\nconst JUNK = /^(asdf+|test|qwerty|xxx+|n\\/?a|none|\\.+)$/i;\nconst BUYING_SIGNAL =\n  /this week|asap|contract ends|budget|ready to buy|need a call|\\bq[1-4]\\b|before they start|evaluating|vendors?\\b|security questionnaire|\\bdpa\\b|\\bsso\\b|procurement/i;\nconst PARTNER = /\\bresell|\\brefer\\b|\\breferral|\\bpartner/i;\nconst SENIORITY = [\n  [/\\b(ceo|cro|cfo|coo|cto|founder|co-founder|owner|president|chief|vp|vice president)\\b/i, 25, \"exec\"],\n  [/\\b(director|head)\\b/i, 20, \"director\"],\n  [/\\b(manager|lead)\\b/i, 12, \"manager\"],\n];\nconst BUYER_FUNCTION = /sales|revenue|revops|growth|marketing op|sales systems|sales development/i;\n\nfunction clean(v) {\n  return typeof v === \"string\" ? v.trim() : v ?? \"\";\n}\n\nfunction countryKey(v) {\n  return clean(String(v ?? \"\")).normalize(\"NFD\").replace(/[\\u0300-\\u036f]/g, \"\").replace(/\\./g, \"\").replace(/\\s+/g, \" \").toLowerCase();\n}\n\n// ISO alpha-2 code for a known spelling, else null\nfunction countryCode(v) {\n  const k = countryKey(v);\n  if (!k) return null;\n  for (const [code, names] of Object.entries(CONFIG.countries)) if (names.includes(k)) return code;\n  return null;\n}\n\n// \"YYYY-MM-DD\" from a HubSpot date (a day string, an ISO time or midnight epoch ms), \"\" when blank\nfunction dayOf(v) {\n  const s = clean(String(v ?? \"\"));\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? new Date(Number(s)).toISOString().slice(0, 10) : s.slice(0, 10);\n}\n\nfunction normalize(raw) {\n  const email = clean(raw.email).toLowerCase();\n  const domain = (clean(raw.domain) || email.split(\"@\")[1] || \"\").toLowerCase();\n  const n = parseInt(clean(String(raw.employees ?? \"\")), 10);\n  return {\n    first_name: clean(raw.first_name),\n    last_name: clean(raw.last_name),\n    email,\n    company: clean(raw.company),\n    domain,\n    employees: Number.isFinite(n) && n > 0 ? n : null,\n    job_title: clean(raw.job_title),\n    country: countryCode(raw.country) || clean(raw.country).toUpperCase(),\n    source: clean(raw.source).toLowerCase(),\n    message: clean(raw.message),\n  };\n}\n\nfunction validate(lead) {\n  const errors = [];\n  if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(lead.email)) errors.push(\"email missing or malformed\");\n  if (!lead.source) errors.push(\"source missing\");\n  return errors;\n}\n\nfunction isJunk(l) {\n  const fields = [l.first_name, l.last_name, l.company, l.job_title].filter(Boolean);\n  return (\n    fields.some((f) => JUNK.test(f)) ||\n    /^(test\\s*)+$/i.test(l.message) ||\n    /^test\\./.test(l.domain)\n  );\n}\n\nfunction isStudent(l) {\n  return /student/i.test(l.job_title) || /(^|\\.)edu$|\\.edu\\.|(^|\\.)uni\\./.test(l.domain);\n}\n\nfunction researchingFor(message) {\n  const m = message.toLowerCase();\n  return CONFIG.researchingForPhrases.some((p) => m.includes(p));\n}\n\nfunction segment(employees) {\n  if (employees === null) return null;\n  if (employees >= 1000) return \"enterprise\";\n  if (employees >= 100) return \"midmarket\";\n  return \"smb\";\n}\n\nfunction score(l) {\n  const reasons = [];\n  const e = l.employees;\n  const size = e === null ? 5 : e >= 1000 ? 30 : e >= 100 ? 25 : e >= 20 ? 15 : e >= 2 ? 8 : 3;\n  let seniority = /student/i.test(l.job_title) ? 0 : 5;\n  let level = \"individual\";\n  for (const [re, pts, name] of SENIORITY) {\n    if (re.test(l.job_title)) {\n      seniority = pts;\n      level = name;\n      break;\n    }\n  }\n  const fn = BUYER_FUNCTION.test(l.job_title) ? 5 : 0;\n  const fit = size + seniority + fn;\n  reasons.push(`fit ${fit} (size ${e ?? \"unknown\"}, ${level}${fn ? \", buyer function\" : \"\"})`);\n\n  const srcPts = { \"demo form\": 25, \"pricing page\": 20, \"contact form\": 10, webinar: 10, \"partner form\": 10, \"content download\": 5, newsletter: 2 };\n  const signal = BUYING_SIGNAL.exec(l.message);\n  const intent = Math.min(40, (srcPts[l.source] ?? 5) + (signal ? 15 : 0));\n  reasons.push(`intent ${intent} (${l.source}${signal ? `, said \"${signal[0]}\"` : \"\"})`);\n  return { fit, intent, score: fit + intent, signal: Boolean(signal), reasons };\n}\n\n// a rep's reject (decision.js) still holds this contact: { queue, why } to keep it there, { lifted } when a signal frees it, or null\n// rejection: { decision, reason, recycle_date, routed_to } as HubSpot holds them now\nfunction rejectionHold(rejection, signal, now) {\n  const r = rejection || {};\n  const dest = CONFIG.rejectionHolds[r.reason];\n  // only while the contact is still where the reject put it: recycled to sdr, re-routed or decided again = no hold\n  if (r.decision !== \"reject\" || !dest || r.routed_to !== dest) return null;\n  let why = `rejected by a rep (${r.reason}): stays in ${dest}`;\n  if (dest === \"nurture\") {\n    const until = dayOf(r.recycle_date);\n    const today = new Date(now).toISOString().slice(0, 10);\n    if (!until || until <= today) return null; // the recycle date has come: routed like anyone else\n    if (signal && CONFIG.liftedBySignal.includes(r.reason)) return { lifted: `${r.reason} rejection lifted: buying signal in the new form` };\n    why = `rejected by a rep (${r.reason}): stays in nurture until the recycle date ${until}`;\n  }\n  return { queue: dest, why };\n}\n\nfunction laterStage(current, proposed) {\n  const o = CONFIG.lifecycleOrder;\n  if (!current) return proposed;\n  if (!proposed) return null;\n  // HubSpot won't move a contact backwards; only send a stage that moves it forward\n  return o.indexOf(proposed) > o.indexOf(current) ? proposed : null;\n}\n\n// ctx: { existingContactQueue, existingAccountQueue, existingLifecycle, rejection, now } read from HubSpot before routing\nfunction route(raw, ctx = {}) {\n  const lead = normalize(raw);\n  const errors = validate(lead);\n  if (errors.length) return { ok: false, errors, lead };\n\n  const s = score(lead);\n  const reasons = [...s.reasons];\n  const freeMail = CONFIG.freeMailDomains.includes(lead.domain);\n  const seg = segment(lead.employees);\n  const highIntent = CONFIG.highIntentSources.includes(lead.source) || s.signal;\n  const hold = rejectionHold(ctx.rejection, s.signal, ctx.now ?? Date.now());\n  const held = Boolean(hold && hold.queue);\n  let queue;\n\n  if (isJunk(lead)) {\n    queue = \"disqualified\";\n    reasons.push(\"junk or test submission\");\n  } else if (CONFIG.competitorDomains.includes(lead.domain)) {\n    queue = \"disqualified\";\n    reasons.push(\"competitor domain\");\n  } else if (lead.source === \"partner form\" || PARTNER.test(lead.message)) {\n    queue = \"partnerships\";\n    reasons.push(\"partner or referral ask\");\n  } else if (isStudent(lead)) {\n    queue = \"nurture\";\n    reasons.push(\"student\");\n  } else if (freeMail && !lead.company) {\n    queue = \"nurture\";\n    reasons.push(\"personal email, no company\");\n  } else if (held) {\n    queue = hold.queue;\n    reasons.push(hold.why);\n  } else if (CONFIG.aeQueues.includes(ctx.existingContactQueue)) {\n    queue = ctx.existingContactQueue;\n    reasons.push(\"contact already owned, kept with the same queue\");\n  } else if (!freeMail && CONFIG.aeQueues.includes(ctx.existingAccountQueue)) {\n    // a shared domain means a shared company, except for gmail.com and the like\n    queue = ctx.existingAccountQueue;\n    reasons.push(\"company already owned by this queue\");\n  } else if (seg === null) {\n    queue = \"sdr\";\n    reasons.push(\"company size unknown, SDR researches first\");\n  } else if (highIntent) {\n    queue = { enterprise: \"enterprise_ae\", midmarket: \"midmarket_ae\", smb: \"smb_ae\" }[seg];\n    reasons.push(`${seg}, high intent`);\n  } else if (seg === \"smb\" && researchingFor(lead.message)) {\n    queue = \"sdr\";\n    reasons.push(\"small company, low intent, but researching for a decision-maker: SDR qualifies\");\n  } else if (seg === \"smb\") {\n    queue = \"nurture\";\n    reasons.push(\"small company, low intent\");\n  } else {\n    queue = \"sdr\";\n    reasons.push(`${seg}, low intent, SDR qualifies first`);\n  }\n\n  const lifecycleFor = {\n    enterprise_ae: \"marketingqualifiedlead\",\n    midmarket_ae: \"marketingqualifiedlead\",\n    smb_ae: \"marketingqualifiedlead\",\n    sdr: \"lead\",\n    partnerships: \"other\",\n    nurture: lead.source === \"newsletter\" ? \"subscriber\" : \"lead\",\n    disqualified: \"other\",\n  };\n  if (hold && hold.lifted) reasons.push(hold.lifted);\n  // held: the rejection already set lead status, lifecycle and who works the lead, so this form only updates score, reason and touch\n  const leadStatus = held ? null : queue === \"disqualified\" ? \"UNQUALIFIED\" : queue === \"nurture\" ? null : \"NEW\";\n  const priority = s.score >= 70 ? \"HIGH\" : s.score >= 45 ? \"MEDIUM\" : \"LOW\";\n  const due = held ? undefined : CONFIG.slaHours[queue];\n  const name = [lead.first_name, lead.last_name].filter(Boolean).join(\" \") || lead.email;\n  const task =\n    due === undefined\n      ? null\n      : {\n          priority,\n          dueHours: due,\n          subject: `[${queue}] First touch: ${name}${lead.company ? `, ${lead.company}` : \"\"}`,\n          body: [\n            `Score ${s.score} (fit ${s.fit}, intent ${s.intent}).`,\n            `Why this queue: ${reasons.slice(2).join(\"; \")}.`,\n            lead.message ? `They wrote: \"${lead.message}\"` : \"No message on the form.\",\n          ].join(\"\\n\"),\n        };\n\n  return {\n    ok: true,\n    lead,\n    freeMail,\n    queue,\n    score: s.score,\n    fit: s.fit,\n    intent: s.intent,\n    reasons,\n    held,\n    lifecycle: held ? null : laterStage(ctx.existingLifecycle, lifecycleFor[queue]),\n    leadStatus,\n    task,\n  };\n}\n\n// ---- Feature 2: companies. One company per domain; the company holds the account owner (account_queue). ----\n// existing: the HubSpot company found by domain, or undefined\nfunction companyPlan(r, existing) {\n  // no company record for personal email, students (their university is not a buyer), junk or competitors\n  if (!r.ok || r.freeMail || !r.lead.domain || r.queue === \"disqualified\" || isStudent(r.lead)) return { action: \"none\" };\n  const wanted = {\n    domain: r.lead.domain,\n    name: r.lead.company || r.lead.domain,\n    numberofemployees: r.lead.employees === null ? null : String(r.lead.employees),\n    country: r.lead.country || null,\n    account_queue: CONFIG.aeQueues.includes(r.queue) ? r.queue : null,\n  };\n  if (!existing) {\n    const properties = Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== null && v !== \"\"));\n    return { action: \"create\", properties };\n  }\n  // an existing company only gets blanks filled: never rename it, never move its owner\n  const have = existing.properties || {};\n  const properties = Object.fromEntries(\n    Object.entries(wanted).filter(([k, v]) => v !== null && v !== \"\" && k !== \"domain\" && (have[k] === null || have[k] === undefined || have[k] === \"\")),\n  );\n  // nothing to fill in: just link the contact to it\n  return Object.keys(properties).length ? { action: \"update\", id: String(existing.id), properties } : { action: \"link\", id: String(existing.id) };\n}\n\n// ---- Feature 3: deals. An AE lead opens one deal; a contact who already has an OPEN deal doesn't get another. ----\n// Feature 8 (gap (b) from feature 7): \"has a deal\" was HubSpot's num_associated_deals from the contact search, a count HubSpot\n// fills in late, so a lifted lead's new deal depended on timing. Now the routing reads the contact's deals by association and\n// counts the open ones: a closed-lost or closed-won deal never blocks a new one.\nconst CLOSED_STAGES = [\"closedwon\", \"closedlost\"];\nfunction openDealCount(deals = []) {\n  return deals.filter((d) => !CLOSED_STAGES.includes(String(d?.properties?.dealstage ?? \"\"))).length;\n}\nconst DEAL = {\n  amount: { enterprise_ae: 60000, midmarket_ae: 18000, smb_ae: 4800 }, // first-year value estimate by segment\n  closeDays: { enterprise_ae: 90, midmarket_ae: 45, smb_ae: 21 },\n};\nfunction dealPlan(r, { duplicate = false, openDeals = 0, now = Date.now() } = {}) {\n  if (!r.ok || !CONFIG.aeQueues.includes(r.queue) || duplicate || Number(openDeals) > 0) return null;\n  return {\n    dealname: `${r.lead.company || r.lead.domain}: inbound (${r.queue.replace(\"_ae\", \"\")})`,\n    pipeline: \"default\",\n    dealstage: \"appointmentscheduled\",\n    amount: String(DEAL.amount[r.queue]),\n    closedate: new Date(now + DEAL.closeDays[r.queue] * 86400e3).toISOString(),\n    description: `Opened by inbound routing. Score ${r.score}. ${r.reasons.slice(2).join(\"; \")}.`,\n  };\n}\n\n// ---- Feature 4: UTM capture. First touch is set once and never overwritten; last touch follows every submission. ----\n// Lists are short on purpose (RULES.md, \"UTM rules\"). Keys are compared after trim, lowercase, \"www.\" dropped, spaces/hyphens -> \"_\".\nconst UTM = {\n  sources: {\n    google: [\"google\", \"google.com\", \"adwords\", \"googleads\", \"google_ads\", \"gclid\"],\n    linkedin: [\"linkedin\", \"linkedin.com\", \"lnkd\", \"lnkd.in\", \"li\"],\n    meta: [\"meta\", \"facebook\", \"facebook.com\", \"fb\", \"instagram\", \"instagram.com\", \"ig\"],\n    bing: [\"bing\", \"bing.com\", \"microsoft_ads\", \"bingads\"],\n    email: [\"email\", \"e_mail\", \"newsletter\"],\n  },\n  mediums: {\n    cpc: [\"cpc\", \"ppc\", \"paid\", \"paid_search\", \"paidsearch\", \"sem\"],\n    paid_social: [\"paid_social\", \"paidsocial\", \"social_paid\", \"sponsored\"],\n    social: [\"social\", \"organic_social\"],\n    email: [\"email\", \"e_mail\", \"newsletter\"],\n    organic: [\"organic\", \"seo\"],\n    referral: [\"referral\"],\n    display: [\"display\", \"banner\"],\n  },\n};\n\nfunction utmKey(v) {\n  return clean(String(v ?? \"\")).toLowerCase().replace(/^www\\./, \"\").replace(/[\\s-]+/g, \"_\");\n}\n\nfunction lookup(table, v) {\n  const k = utmKey(v);\n  if (!k) return \"\";\n  for (const [canon, aliases] of Object.entries(table)) if (aliases.includes(k)) return canon;\n  return \"other\";\n}\n\nfunction normalizeUtm(raw = {}) {\n  const src = utmKey(raw.utm_source);\n  const campaign = clean(String(raw.utm_campaign ?? \"\")).toLowerCase().replace(/\\s+/g, \"_\");\n  let medium = lookup(UTM.mediums, raw.utm_medium);\n  let source;\n  if (src) source = lookup(UTM.sources, src);\n  else if (clean(String(raw.gclid ?? \"\"))) [source, medium] = [\"google\", medium || \"cpc\"];\n  else if (clean(String(raw.fbclid ?? \"\"))) [source, medium] = [\"meta\", medium || \"paid_social\"];\n  // a tagged link that lost its source is bad tagging, not direct traffic\n  else source = medium || campaign ? \"other\" : \"direct\";\n  return { source, medium, campaign };\n}\n\n// existing: the contact's stored first_touch_* / last_touch_* (from the \"Find contact\" search), or undefined for a new contact\n// returns the contact properties to write; empty strings are sent on purpose so a later direct visit clears old last-touch values\nfunction attribution(raw, existing = {}, now = Date.now()) {\n  const t = normalizeUtm(raw);\n  const at = new Date(now).toISOString();\n  const props = { last_touch_source: t.source, last_touch_medium: t.medium, last_touch_campaign: t.campaign, last_touch_at: at };\n  if (clean(existing?.first_touch_source ?? \"\")) return props;\n  return { first_touch_source: t.source, first_touch_medium: t.medium, first_touch_campaign: t.campaign, first_touch_at: at, ...props };\n}\n\n\n// ---- n8n glue (deploy.py appends this to route.js inside the \"Score and route\" Code node) ----\n// Reads the form and the HubSpot lookups, calls the pure functions above, and shapes every write.\nconst body = $('Form submission').first().json.body || {};\nconst found = ($('Find contact').first().json.results || [])[0];\n// oldest company with this domain is the real one; more than one = a duplicate to merge (reported, not hidden)\nconst companySearch = $('Find company').first().json;\nconst company = (companySearch.results || [])[0];\nconst companyMatches = Number(companySearch.total || 0);\nconst owner = ($('Get owner').first().json.results || [])[0];\nconst r = route(body, {\n  existingContactQueue: found?.properties?.routed_to,\n  existingAccountQueue: company?.properties?.account_queue,\n  existingLifecycle: found?.properties?.lifecyclestage,\n  // feature 7: a rep's reject holds the lead where it sent it (RULES.md check 7)\n  rejection: found ? {\n    decision: found.properties?.rep_decision,\n    reason: found.properties?.rejection_reason,\n    recycle_date: found.properties?.recycle_date,\n    routed_to: found.properties?.routed_to,\n  } : null,\n  now: Date.now(),\n});\n\n// one id per form submission: the form's own id if it sends one, else a hash of what was submitted\nfunction fnv(s) { let h = 0x811c9dc5; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }\nconst submissionId = String(body.submission_id || '') || fnv(JSON.stringify([r.lead.email, r.lead.source, r.lead.message, r.lead.company]));\nconst duplicate = found?.properties?.last_submission_id === submissionId;\nconst ownerId = owner ? String(owner.id) : null;\n\nconst props = {\n  email: r.lead.email,\n  firstname: r.lead.first_name,\n  lastname: r.lead.last_name,\n  company: r.lead.company,\n  jobtitle: r.lead.job_title,\n  country: r.lead.country,\n  message: r.lead.message,\n  routed_to: r.queue,\n  lead_score: String(r.score),\n  routing_reason: r.reasons.join('; '),\n  last_submission_id: submissionId,\n  hs_lead_status: r.leadStatus,\n  lifecyclestage: r.lifecycle,\n  hubspot_owner_id: r.task ? ownerId : null,\n};\nfor (const k of Object.keys(props)) if (props[k] === null || props[k] === '') delete props[k];\n\n// attribution: first touch only when HubSpot has none (read by \"Find contact\"), last touch on every submission.\n// Added after the blank-stripping above on purpose: an empty last_touch_medium clears the old value on a direct visit.\nconst TOUCH_FIELDS = ['source', 'medium', 'campaign', 'at'].flatMap((f) => [`first_touch_${f}`, `last_touch_${f}`]);\nconst storedTouch = found ? Object.fromEntries(TOUCH_FIELDS.map((k) => [k, found.properties?.[k] ?? null])) : null;\nconst touch = attribution(body, found?.properties, Date.now());\nObject.assign(props, touch);\n\nconst co = companyPlan(r, company);\nif (co.action === 'create' && co.properties.account_queue && ownerId) co.properties.hubspot_owner_id = ownerId;\n\n// feature 8 (gap (b) from feature 7): open deals read by association (\"Contact deals\" + \"Deal stages\", only for a contact that\n// already exists), not the search's num_associated_deals, which HubSpot fills in late. A failed read stops the run: guessing\n// \"no deals\" would open a second deal.\nfunction openDealsOfContact() {\n  if (!$('Contact deals').isExecuted) return 0;\n  const a = $('Contact deals').first().json;\n  if (a.statusCode !== 200) throw new Error(`Contact deals: HubSpot answered ${a.statusCode}`);\n  const ids = ((a.body || {}).results || []).map((x) => String(x.toObjectId));\n  if (!ids.length) return 0;\n  const s = $('Deal stages').first().json;\n  if (s.statusCode !== 200 && s.statusCode !== 207) throw new Error(`Deal stages: HubSpot answered ${s.statusCode}`);\n  return openDealCount((s.body || {}).results || []);\n}\nconst openDeals = openDealsOfContact();\nconst deal = dealPlan(r, { duplicate, openDeals });\nif (deal && ownerId) deal.hubspot_owner_id = ownerId;\n\nconst task = r.task && !duplicate ? {\n  hs_timestamp: new Date(Date.now() + r.task.dueHours * 3600e3).toISOString(),\n  hs_task_subject: r.task.subject,\n  hs_task_body: r.task.body,\n  hs_task_status: 'NOT_STARTED',\n  hs_task_priority: r.task.priority,\n  hs_task_type: 'TODO',\n  ...(ownerId ? { hubspot_owner_id: ownerId } : {}),\n} : null;\n\nreturn [{ json: {\n  email: r.lead.email, queue: r.queue, score: r.score, reasons: r.reasons, held: r.held, duplicate, submission_id: submissionId,\n  properties: props,\n  company: co, company_action: co.action, company_matches: companyMatches,\n  deal, needs_deal: Boolean(deal), open_deals: openDeals,\n  task, needs_task: Boolean(task),\n  touch, first_touch_written: 'first_touch_source' in touch, stored_touch: storedTouch,\n} }];\n"
+   }
+  },
+  {
+   "name": "Upsert contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1980,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/batch/upsert",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: [{ idProperty: \"email\", id: $(\"Score and route\").first().json.email, properties: $(\"Score and route\").first().json.properties }] }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Company action",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    1540,
+    200
+   ],
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Score and route\").first().json.company_action }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "create"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "create"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Score and route\").first().json.company_action }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "update"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "update"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Score and route\").first().json.company_action }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "link"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "link"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "none"
+    }
+   }
+  },
+  {
+   "name": "Create company",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1760,
+    60
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/companies",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: $(\"Score and route\").first().json.company.properties }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Update company",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1760,
+    220
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "=https://api.hubapi.com/crm/v3/objects/companies/{{ $(\"Score and route\").first().json.company.id }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: $(\"Score and route\").first().json.company.properties }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Has a company?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2200,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ Boolean(($(\"Score and route\").first().json.company.id || ($(\"Create company\").isExecuted ? $(\"Create company\").first().json.id : \"\"))) }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Link contact to company",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2420,
+    140
+   ],
+   "parameters": {
+    "method": "PUT",
+    "url": "=https://api.hubapi.com/crm/v4/objects/contact/{{ $(\"Upsert contact\").first().json.results[0].id }}/associations/default/company/{{ ($(\"Score and route\").first().json.company.id || ($(\"Create company\").isExecuted ? $(\"Create company\").first().json.id : \"\")) }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Needs a deal?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2640,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Score and route\").first().json.needs_deal }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Prepare deal",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2860,
+    100
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst sr = $('Score and route').first().json;\nconst contactId = $('Upsert contact').first().json.results[0].id;\nconst companyId = sr.company.id || ($('Create company').isExecuted ? $('Create company').first().json.id : null);\nconst associations = [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 3 }] }];\nif (companyId) associations.push({ to: { id: companyId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 5 }] });\nreturn [{ json: { body: { properties: sr.deal, associations } } }];\n"
+   }
+  },
+  {
+   "name": "Create deal",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    3080,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.body) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Needs a task?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3300,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Score and route\").first().json.needs_task }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Create task",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    3520,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: $(\"Score and route\").first().json.task, associations: [{ to: { id: $(\"Upsert contact\").first().json.results[0].id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 204 }] }] }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Build response",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3740,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst sr = $('Score and route').first().json;\nconst created = $('Create company').isExecuted ? $('Create company').first().json.id : null;\nreturn [{ json: {\n  queue: sr.queue, score: sr.score, reasons: sr.reasons, held: sr.held, duplicate: sr.duplicate,\n  contact_id: $('Upsert contact').first().json.results[0].id,\n  company_action: sr.company_action, company_id: sr.company.id || created || null, company_matches: sr.company_matches,\n  deal_id: $('Create deal').isExecuted ? $('Create deal').first().json.id : null, open_deals: sr.open_deals,\n  task_id: $('Create task').isExecuted ? $('Create task').first().json.id : null,\n  touch: sr.touch, first_touch_written: sr.first_touch_written, stored_touch: sr.stored_touch,\n} }];\n"
+   }
+  },
+  {
+   "name": "Respond routed",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    3960,
+    200
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}"
+   }
+  }
+ ],
+ "connections": {
+  "Form submission": {
+   "main": [
+    [
+     {
+      "node": "Check key",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check key": {
+   "main": [
+    [
+     {
+      "node": "Key ok?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Key ok?": {
+   "main": [
+    [
+     {
+      "node": "Check input",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond 401",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check input": {
+   "main": [
+    [
+     {
+      "node": "Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Valid?": {
+   "main": [
+    [
+     {
+      "node": "Find contact",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond 400",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find contact": {
+   "main": [
+    [
+     {
+      "node": "Existing contact?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Existing contact?": {
+   "main": [
+    [
+     {
+      "node": "Contact deals",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Find company",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contact deals": {
+   "main": [
+    [
+     {
+      "node": "Deal stages",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal stages": {
+   "main": [
+    [
+     {
+      "node": "Find company",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find company": {
+   "main": [
+    [
+     {
+      "node": "Get owner",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Get owner": {
+   "main": [
+    [
+     {
+      "node": "Score and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Score and route": {
+   "main": [
+    [
+     {
+      "node": "Company action",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Company action": {
+   "main": [
+    [
+     {
+      "node": "Create company",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Update company",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Upsert contact",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Upsert contact",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Create company": {
+   "main": [
+    [
+     {
+      "node": "Upsert contact",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update company": {
+   "main": [
+    [
+     {
+      "node": "Upsert contact",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Upsert contact": {
+   "main": [
+    [
+     {
+      "node": "Has a company?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Has a company?": {
+   "main": [
+    [
+     {
+      "node": "Link contact to company",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Needs a deal?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Link contact to company": {
+   "main": [
+    [
+     {
+      "node": "Needs a deal?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Needs a deal?": {
+   "main": [
+    [
+     {
+      "node": "Prepare deal",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Needs a task?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prepare deal": {
+   "main": [
+    [
+     {
+      "node": "Create deal",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Create deal": {
+   "main": [
+    [
+     {
+      "node": "Needs a task?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Needs a task?": {
+   "main": [
+    [
+     {
+      "node": "Create task",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Build response",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Create task": {
+   "main": [
+    [
+     {
+      "node": "Build response",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build response": {
+   "main": [
+    [
+     {
+      "node": "Respond routed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

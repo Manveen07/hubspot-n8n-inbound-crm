@@ -1,0 +1,832 @@
+{
+ "name": "Inbound CRM: funnel report",
+ "nodes": [
+  {
+   "name": "Every week",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    100
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "weeks",
+       "weeksInterval": 1,
+       "triggerAtDay": [
+        1
+       ],
+       "triggerAtHour": 7
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Test run",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "inbound-funnel-report-test",
+    "responseMode": "lastNode",
+    "options": {}
+   }
+  },
+  {
+   "name": "Run settings",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nconst body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};\nreturn [{ json: runSettings(body, Date.now()) }];\n"
+   }
+  },
+  {
+   "name": "Mode",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    440,
+    200
+   ],
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Run settings\").first().json.mode }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "close_deals"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "close_deals"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "report"
+    }
+   }
+  },
+  {
+   "name": "Count contacts",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    400
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"email\", operator: \"CONTAINS_TOKEN\", value: \"*example.com\" }, { propertyName: \"last_submission_id\", operator: \"HAS_PROPERTY\" }, { propertyName: \"createdate\", operator: \"GTE\", value: String($(\"Run settings\").first().json.since) }] }], properties: [\"email\"], sorts: [{ propertyName: \"createdate\", direction: \"ASCENDING\" }], limit: 1 }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Pages",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    880,
+    400
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nreturn pages($('Count contacts').first().json.total).map((p) => ({ json: p }));\n"
+   }
+  },
+  {
+   "name": "Find contacts",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    400
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"email\", operator: \"CONTAINS_TOKEN\", value: \"*example.com\" }, { propertyName: \"last_submission_id\", operator: \"HAS_PROPERTY\" }, { propertyName: \"createdate\", operator: \"GTE\", value: String($(\"Run settings\").first().json.since) }] }], properties: [\"email\"], sorts: [{ propertyName: \"createdate\", direction: \"ASCENDING\" }], limit: 100, after: $json.after }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     },
+     "batching": {
+      "batch": {
+       "batchSize": 1,
+       "batchInterval": 300
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Contact ids",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1320,
+    400
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nconst total = Number($('Count contacts').first().json.total || 0);\nconst ids = [];\nfor (const it of $('Find contacts').all()) {\n  const r = it.json;\n  if (r.statusCode !== 200) throw new Error(`Find contacts: HubSpot answered ${r.statusCode}`);\n  for (const x of (r.body || {}).results || []) ids.push(String(x.id));\n}\nreturn [{ json: { ids: [...new Set(ids)], total, truncated: total > FUNNEL.maxPages * 100 } }];\n"
+   }
+  },
+  {
+   "name": "Any contacts?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1540,
+    400
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.ids.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Plan reads",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1760,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nconst ids = $('Contact ids').first().json.ids;\nconst chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));\nconst U = FUNNEL.readUrls;\nreturn chunk(ids, 100).flatMap((part) => {\n  const inputs = part.map((id) => ({ id }));\n  return [\n    { kind: 'contacts', url: U.contacts, body: { properties: FUNNEL.contactProps, inputs } },\n    { kind: 'contact_deals', url: U.contact_deals, body: { inputs } },\n    { kind: 'contact_tasks', url: U.contact_tasks, body: { inputs } },\n  ];\n}).map((x) => ({ json: x }));\n"
+   }
+  },
+  {
+   "name": "Read links",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1980,
+    300
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $json.url }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.body) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     },
+     "batching": {
+      "batch": {
+       "batchSize": 1,
+       "batchInterval": 150
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Link ids",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2200,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst plans = $('Plan reads').all().map((i) => i.json);\nconst deal_ids = new Set();\nconst task_ids = new Set();\n$('Read links').all().forEach((it, i) => {\n  const r = it.json;\n  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`Read links (${plans[i].kind}): HubSpot answered ${r.statusCode}`);\n  if (plans[i].kind === 'contacts') return;\n  const into = plans[i].kind === 'contact_deals' ? deal_ids : task_ids;\n  for (const x of (r.body || {}).results || []) for (const t of x.to || []) into.add(String(t.toObjectId));\n});\nreturn [{ json: { deal_ids: [...deal_ids], task_ids: [...task_ids] } }];\n"
+   }
+  },
+  {
+   "name": "Any deals or tasks?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2420,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.deal_ids.length + $json.task_ids.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Plan record reads",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2640,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nconst l = $('Link ids').first().json;\nconst chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));\nconst U = FUNNEL.readUrls;\nreturn [\n  ...chunk(l.deal_ids, 100).map((p) => ({ kind: 'deals', url: U.deals, body: { properties: FUNNEL.dealProps, inputs: p.map((id) => ({ id })) } })),\n  ...chunk(l.task_ids, 100).map((p) => ({ kind: 'tasks', url: U.tasks, body: { properties: FUNNEL.taskProps, inputs: p.map((id) => ({ id })) } })),\n].map((x) => ({ json: x }));\n"
+   }
+  },
+  {
+   "name": "Read records",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2860,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $json.url }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.body) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     },
+     "batching": {
+      "batch": {
+       "batchSize": 1,
+       "batchInterval": 150
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Report",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3080,
+    400
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\n// ---- n8n glue (deploy.py appends this to funnel.js inside the funnel workflow's \"Report\" Code node) ----\n// Reads the run settings and the fresh HubSpot reads (all by id), calls build() above, and returns the report. Writes nothing.\nconst run = $('Run settings').first().json;\nconst ids = $('Contact ids').first().json;\n// HTTP nodes set to \"never error\" return { body, statusCode }. Any failed read stops the run: a report on half the data is wrong.\nconst ok = (node, r) => {\n  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`${node}: HubSpot answered ${r.statusCode}`);\n  return r.body || {};\n};\n// each per-item read node answers in the order of the plan node's items\nconst reads = (planNode, readNode) =>\n  $(readNode).isExecuted ? $(readNode).all().map((it, i) => ({ kind: $(planNode).all()[i].json.kind, body: ok(readNode, it.json) })) : [];\nconst all = [...reads('Plan reads', 'Read links'), ...reads('Plan record reads', 'Read records')];\nconst results = (kind) => all.filter((x) => x.kind === kind).flatMap((x) => x.body.results || []);\nconst links = (kind) => {\n  const m = {};\n  for (const r of results(kind)) m[String(r.from?.id)] = [...new Set([...(m[String(r.from?.id)] || []), ...(r.to || []).map((t) => String(t.toObjectId))])];\n  return m;\n};\n\nconst report = build({\n  contacts: results('contacts'),\n  deals: results('deals'),\n  tasks: results('tasks'),\n  contactDeals: links('contact_deals'),\n  contactTasks: links('contact_tasks'),\n  now: run.now,\n  since: run.since,\n  planted: run.plant,\n});\nreturn [{ json: {\n  mode: 'report', test_clock: run.test_clock, truncated: ids.truncated, search_total: ids.total,\n  summary: summaryLine(report, { truncated: ids.truncated }),\n  ...report,\n  markdown: markdown(report),\n} }];\n"
+   }
+  },
+  {
+   "name": "Deal contacts",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    -100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v4/associations/deals/contacts/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Run settings\").first().json.close_deals.map(d => ({ id: d.deal_id })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Read deals to move",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    880,
+    -100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"dealstage\", \"dealname\"], inputs: $(\"Run settings\").first().json.close_deals.map(d => ({ id: d.deal_id })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Deal contact emails",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    -100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"email\"], inputs: [...new Set(((($(\"Deal contacts\").first().json.body || {}).results) || []).flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].map(id => ({ id })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Plan moves",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1320,
+    -100
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Weekly funnel report (feature 8): pure functions, no I/O.\n// deploy.py pastes this file (plus funnel_glue.js) into the funnel workflow's \"Report\" Code node, so the tests here test what runs in n8n.\n// Definitions in plain words: RULES.md, \"Funnel report\". Read-only: the report itself writes nothing to HubSpot.\n\nconst FUNNEL = {\n  // copies of route.js / decision.js settings (a test checks they agree)\n  salesQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\"],\n  allQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\", \"nurture\", \"disqualified\"],\n  slaHours: { enterprise_ae: 1, midmarket_ae: 1, smb_ae: 4, sdr: 24, partnerships: 48 },\n  reasons: [\"not_the_buyer\", \"no_budget\", \"bad_timing\", \"too_small\", \"duplicate\", \"spam_or_competitor\"],\n  sources: [\"google\", \"linkedin\", \"meta\", \"bing\", \"email\", \"other\", \"direct\"],\n  // the task priority bands in RULES.md (70+ HIGH, 45-69 MEDIUM, under 45 LOW)\n  bands: [\n    { name: \"0-44\", min: 0, max: 44 },\n    { name: \"45-69\", min: 45, max: 69 },\n    { name: \"70+\", min: 70, max: Infinity },\n  ],\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // demo records only: the made-up leads all live on example.com. This test portal also holds real companies and contacts.\n  demoEmail: /^[^@\\s]+@([a-z0-9-]+\\.)*example\\.com$/,\n  windowDays: 7,\n  minN: 10, // fewer than this many in either band: \"not enough data\", no p-value\n  alpha: 0.05,\n  maxPages: 10, // 10 pages x 100 contacts per run; more = truncated (the summary says so)\n  maxDealMoves: 100,\n  wonStage: \"closedwon\",\n  lostStage: \"closedlost\",\n  readUrls: {\n    contacts: \"https://api.hubapi.com/crm/v3/objects/contacts/batch/read\",\n    contact_deals: \"https://api.hubapi.com/crm/v4/associations/contacts/deals/batch/read\",\n    contact_tasks: \"https://api.hubapi.com/crm/v4/associations/contacts/tasks/batch/read\",\n    deals: \"https://api.hubapi.com/crm/v3/objects/deals/batch/read\",\n    tasks: \"https://api.hubapi.com/crm/v3/objects/tasks/batch/read\",\n  },\n  contactProps: [\"email\", \"routed_to\", \"lead_score\", \"first_touch_source\", \"rep_decision\", \"rejection_reason\", \"decision_queue\", \"recycle_date\", \"createdate\", \"last_submission_id\"],\n  dealProps: [\"dealname\", \"dealstage\", \"amount\", \"closedate\", \"closed_lost_reason\"],\n  taskProps: [\"hs_task_subject\", \"hs_task_status\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"],\n};\n\nfunction txt(v) {\n  return typeof v === \"string\" ? v.trim() : v === null || v === undefined ? \"\" : String(v).trim();\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\nfunction toMs(v) {\n  const s = txt(v);\n  if (!s) return NaN;\n  return /^\\d+$/.test(s) ? Number(s) : Date.parse(s);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\nfunction dayOf(v) {\n  const s = txt(v);\n  if (!s) return \"\";\n  return /^\\d+$/.test(s) ? iso(Number(s)).slice(0, 10) : s.slice(0, 10);\n}\n\nfunction rate(k, n) {\n  return n ? Math.round((k / n) * 1000) / 1000 : null;\n}\n\nfunction pct(r) {\n  return r === null ? \"n/a\" : `${Math.round(r * 100)}%`;\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\nfunction isDemoEmail(email) {\n  return FUNNEL.demoEmail.test(txt(email).toLowerCase());\n}\n\nfunction bandOf(score) {\n  const s = txt(score);\n  if (!/^\\d+(\\.\\d+)?$/.test(s)) return \"none\";\n  const n = Number(s);\n  return FUNNEL.bands.find((b) => n >= b.min && n <= b.max)?.name || \"none\";\n}\n\n// search pages: offsets 0, 100, 200, ... for `total` contacts, at most maxPages (always at least the first page)\nfunction pages(total) {\n  const n = Math.min(FUNNEL.maxPages, Math.max(1, Math.ceil(Number(total || 0) / 100)));\n  return Array.from({ length: n }, (_, i) => ({ after: String(i * 100) }));\n}\n\n// the schedule reports on the last 7 days with the real clock. A test run may pass:\n//   now      move the clock (judges open tasks as if it were that time; like the watchdog's test clock)\n//   since    the window start\n//   plant    records injected into the read, exactly where a search hit would land (to prove the demo guard; never written)\n//   close_deals  [{ deal_id, stage: closedwon | closedlost, reason }]: the test path that moves demo deals (no report)\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const askedSince = toMs(body.since);\n  const since = Number.isFinite(askedSince) ? askedSince : now - FUNNEL.windowDays * 86400e3;\n  const close = (Array.isArray(body.close_deals) ? body.close_deals : [])\n    .map((d) => ({ deal_id: txt(d?.deal_id), stage: txt(d?.stage), reason: txt(d?.reason).slice(0, 200) }))\n    .filter((d) => /^\\d+$/.test(d.deal_id) && [FUNNEL.wonStage, FUNNEL.lostStage].includes(d.stage))\n    .slice(0, FUNNEL.maxDealMoves);\n  const plant = (Array.isArray(body.plant) ? body.plant : []).filter((p) => p && typeof p === \"object\").slice(0, 5);\n  return {\n    mode: close.length ? \"close_deals\" : \"report\",\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    since,\n    since_iso: iso(since),\n    plant,\n    close_deals: close,\n  };\n}\n\n// the first first-touch task the routing opened for this lead (a later SDR handoff task is not the first touch)\nfunction firstTouchTask(tasks) {\n  const ft = tasks.filter((t) => FUNNEL.firstTouchSubject.test(txt(prop(t, \"hs_task_subject\"))));\n  ft.sort((a, b) => toMs(prop(a, \"hs_createdate\")) - toMs(prop(b, \"hs_createdate\")) || Number(a.id) - Number(b.id));\n  return ft[0] || null;\n}\n\n// hit = completed by its due time; miss = completed late, or still open after its due time; pending = open, not due yet\nfunction slaOf(task, now) {\n  if (!task) return null;\n  const queue = FUNNEL.firstTouchSubject.exec(txt(prop(task, \"hs_task_subject\")))[1];\n  const created = toMs(prop(task, \"hs_createdate\"));\n  const due = toMs(prop(task, \"hs_timestamp\"));\n  const done = prop(task, \"hs_task_status\") === \"COMPLETED\";\n  const completed = toMs(prop(task, \"hs_task_completion_date\"));\n  let result;\n  if (done && Number.isFinite(completed)) result = completed <= due ? \"hit\" : \"miss\";\n  else if (done) result = \"hit\"; // completed with no completion time recorded: the rep did it, the clock is unknown\n  else result = due < now ? \"miss\" : \"pending\";\n  const minutes = done && Number.isFinite(completed) && Number.isFinite(created) && completed >= created ? Math.round((completed - created) / 60000) : null;\n  return { queue, result, minutes, task_id: String(task.id) };\n}\n\nfunction row(c, deals, tasks, now) {\n  const p = c.properties || {};\n  const routed = txt(p.routed_to);\n  const dq = txt(p.decision_queue);\n  const mql = FUNNEL.salesQueues.includes(routed) || FUNNEL.salesQueues.includes(dq);\n  const sql = mql && p.rep_decision === \"accept\";\n  const stages = deals.map((d) => txt(prop(d, \"dealstage\")));\n  const deal = sql && deals.length > 0;\n  const won = deal && stages.includes(FUNNEL.wonStage);\n  const open = deal && !won && stages.some((s) => s !== FUNNEL.lostStage);\n  const lost = deal && !won && !open;\n  const today = iso(now).slice(0, 10);\n  const recycle = routed === \"nurture\" && dayOf(p.recycle_date) ? (dayOf(p.recycle_date) > today ? \"waiting\" : \"due\") : null;\n  const sla = slaOf(firstTouchTask(tasks), now);\n  return {\n    id: String(c.id),\n    email: txt(p.email).toLowerCase(),\n    source: txt(p.first_touch_source) || \"(none)\",\n    score: txt(p.lead_score) === \"\" ? null : Number(p.lead_score),\n    band: bandOf(p.lead_score),\n    routed_to: routed,\n    decision_queue: dq || null,\n    decision: txt(p.rep_decision) || null,\n    reason: txt(p.rejection_reason) || null,\n    mql,\n    sql,\n    deal,\n    won,\n    lost,\n    open_deal: open,\n    won_amount: won ? deals.filter((d) => prop(d, \"dealstage\") === FUNNEL.wonStage).reduce((s, d) => s + (Number(prop(d, \"amount\")) || 0), 0) : 0,\n    recycle,\n    sla: sla ? sla.result : null,\n    sla_queue: sla ? sla.queue : null,\n    minutes: sla ? sla.minutes : null,\n    first_touch_task: sla ? sla.task_id : null,\n  };\n}\n\n// P(X >= a) for the top band's successes under \"the score makes no difference\" (hypergeometric: one-sided Fisher exact test)\nfunction fisherOneSided(a, n1, c, n2) {\n  const N = n1 + n2;\n  const K = a + c;\n  const lf = [0];\n  for (let i = 1; i <= N; i++) lf[i] = lf[i - 1] + Math.log(i);\n  const choose = (n, k) => lf[n] - lf[k] - lf[n - k];\n  const denom = choose(N, n1);\n  let p = 0;\n  for (let x = a; x <= Math.min(n1, K); x++) {\n    if (K - x > n2) continue;\n    p += Math.exp(choose(K, x) + choose(N - K, n1 - x) - denom);\n  }\n  return Math.min(1, p);\n}\n\nfunction scoreTest(top, bottom, labels = [\"70+\", \"0-44\"]) {\n  const r1 = rate(top.k, top.n);\n  const r2 = rate(bottom.k, bottom.n);\n  const t = { top: { ...top, rate: r1 }, bottom: { ...bottom, rate: r2 }, p: null };\n  const counts = `${labels[0]} ${pct(r1)} (${top.k}/${top.n}) vs ${labels[1]} ${pct(r2)} (${bottom.k}/${bottom.n})`;\n  if (top.n < FUNNEL.minN || bottom.n < FUNNEL.minN) {\n    return { ...t, verdict: \"not enough data\", text: `Not enough data: ${labels[0]} n=${top.n}, ${labels[1]} n=${bottom.n} (need ${FUNNEL.minN} in each).` };\n  }\n  const p = fisherOneSided(top.k, top.n, bottom.k, bottom.n);\n  const ps = p < 0.001 ? \"p < 0.001\" : `p = ${p.toFixed(3)}`;\n  const higher = p < FUNNEL.alpha && top.k / top.n > bottom.k / bottom.n;\n  return {\n    ...t,\n    p: Math.round(p * 1e6) / 1e6,\n    verdict: higher ? \"higher\" : \"no clear difference\",\n    text: `${higher ? \"Yes\" : \"No clear difference\"}: ${counts}, one-sided Fisher ${ps}.`,\n  };\n}\n\nfunction stageCounts(rows) {\n  const c = (f) => rows.filter(f).length;\n  return { lead: rows.length, mql: c((r) => r.mql), sql: c((r) => r.sql), deal: c((r) => r.deal), won: c((r) => r.won) };\n}\n\nfunction slaStats(rows) {\n  const done = rows.filter((r) => r.minutes !== null).map((r) => r.minutes);\n  const hit = rows.filter((r) => r.sla === \"hit\").length;\n  const miss = rows.filter((r) => r.sla === \"miss\").length;\n  return { tasks: rows.length, hit, miss, pending: rows.filter((r) => r.sla === \"pending\").length, hit_rate: rate(hit, hit + miss), median_minutes: median(done) };\n}\n\n// input: fresh HubSpot reads by id. contactDeals / contactTasks: contact id -> [ids]. planted: test-only records (never written)\nfunction build({ contacts = [], deals = [], tasks = [], contactDeals = {}, contactTasks = {}, now, since, planted = [] }) {\n  const read = [...contacts, ...planted];\n  const demo = read.filter((c) => isDemoEmail(prop(c, \"email\")));\n  const excluded = read.filter((c) => !isDemoEmail(prop(c, \"email\"))).map((c) => String(c.id));\n  // deals and tasks are reached only through a demo contact, never on their own\n  const dealById = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const taskById = Object.fromEntries(tasks.map((t) => [String(t.id), t]));\n  const of = (map, byId, id) => [...new Set((map[String(id)] || []).map(String))].map((x) => byId[x]).filter(Boolean);\n  const rows = demo\n    .map((c) => row(c, of(contactDeals, dealById, c.id), of(contactTasks, taskById, c.id), now))\n    .sort((a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id));\n\n  const counts = stageCounts(rows);\n  const stages = {\n    counts,\n    rates: { lead_to_mql: rate(counts.mql, counts.lead), mql_to_sql: rate(counts.sql, counts.mql), sql_to_deal: rate(counts.deal, counts.sql), deal_to_won: rate(counts.won, counts.deal) },\n  };\n  const sources = [...new Set([...FUNNEL.sources, ...rows.map((r) => r.source)])].filter((s) => rows.some((r) => r.source === s));\n  const by_source = sources\n    .map((s) => ({ source: s, ...stageCounts(rows.filter((r) => r.source === s)) }))\n    .sort((a, b) => b.lead - a.lead || a.source.localeCompare(b.source));\n\n  const withTask = rows.filter((r) => r.sla !== null);\n  const sla = {\n    by_queue: Object.fromEntries(Object.keys(FUNNEL.slaHours).map((q) => [q, slaStats(withTask.filter((r) => r.sla_queue === q))])),\n    overall: slaStats(withTask),\n    no_task_in_rep_queue: rows.filter((r) => r.routed_to in FUNNEL.slaHours && r.sla === null).length,\n  };\n\n  const bands = FUNNEL.bands.map((b) => {\n    const rs = rows.filter((r) => r.band === b.name);\n    const s = stageCounts(rs);\n    const won = s.won;\n    const lost = rs.filter((r) => r.lost).length;\n    return { band: b.name, leads: s.lead, mql: s.mql, sql: s.sql, mql_to_sql: rate(s.sql, s.mql), deals: s.deal, won, lost, open: rs.filter((r) => r.open_deal).length, win_rate: rate(won, won + lost) };\n  });\n  const top = bands[bands.length - 1];\n  const bottom = bands[0];\n  const mqlTest = scoreTest({ k: top.sql, n: top.mql }, { k: bottom.sql, n: bottom.mql });\n  const winTest = scoreTest({ k: top.won, n: top.won + top.lost }, { k: bottom.won, n: bottom.won + bottom.lost });\n  const score_test = { mql_to_sql: mqlTest, win_rate: winTest };\n\n  const rejected = rows.filter((r) => r.decision === \"reject\");\n  const rejections = { total: rejected.length, by_reason: Object.fromEntries(FUNNEL.reasons.map((x) => [x, rejected.filter((r) => r.reason === x).length])) };\n  return {\n    window: { since: iso(since), now: iso(now) },\n    scope: { read: read.length, counted: rows.length, excluded_non_demo: excluded.length, excluded_ids: excluded },\n    stages,\n    by_source,\n    sla,\n    bands,\n    score_test,\n    rejections,\n    accepted: rows.filter((r) => r.decision === \"accept\").length,\n    recycle: { waiting: rows.filter((r) => r.recycle === \"waiting\").length, due: rows.filter((r) => r.recycle === \"due\").length },\n    queues: Object.fromEntries(FUNNEL.allQueues.map((q) => [q, rows.filter((r) => r.routed_to === q).length])),\n    partnerships: rows.filter((r) => r.routed_to === \"partnerships\").length,\n    won_amount: rows.reduce((s, r) => s + r.won_amount, 0),\n    rows,\n  };\n}\n\nfunction summaryLine(r, { truncated = false } = {}) {\n  const c = r.stages.counts;\n  const o = r.sla.overall;\n  return (\n    `Funnel report ${r.window.now} (since ${r.window.since}): ${c.lead} leads -> ${c.mql} MQL -> ${c.sql} SQL -> ${c.deal} deals -> ${c.won} won; ` +\n    `SLA hit rate ${pct(o.hit_rate)} (${o.hit}/${o.hit + o.miss}); score predicts MQL->SQL: ${r.score_test.mql_to_sql.verdict}; ` +\n    `excluded non-demo: ${r.scope.excluded_non_demo}${truncated ? \"; TRUNCATED: more contacts than one run reads\" : \"\"}.`\n  );\n}\n\nfunction markdown(r) {\n  const c = r.stages.counts;\n  const R = r.stages.rates;\n  const L = [];\n  L.push(`# Inbound funnel, ${r.window.since.slice(0, 10)} to ${r.window.now.slice(0, 10)}`);\n  L.push(\"\");\n  L.push(\"HubSpot + n8n CRM on synthetic data (made-up leads on example.com). Not production numbers.\");\n  L.push(\"\");\n  L.push(`**${c.lead} leads -> ${c.mql} MQL (${pct(R.lead_to_mql)}) -> ${c.sql} SQL (${pct(R.mql_to_sql)}) -> ${c.deal} deals (${pct(R.sql_to_deal)}) -> ${c.won} won (${pct(R.deal_to_won)})**`);\n  L.push(\"\");\n  L.push(\"## Does the score predict anything?\");\n  L.push(\"\");\n  L.push(`- MQL -> SQL: ${r.score_test.mql_to_sql.text}`);\n  L.push(`- Deal win rate: ${r.score_test.win_rate.text}`);\n  L.push(\"\");\n  L.push(\"| Band | Leads | MQL | SQL | MQL->SQL | Deals | Won | Lost | Open | Win rate |\");\n  L.push(\"|---|---|---|---|---|---|---|---|---|---|\");\n  for (const b of r.bands) L.push(`| ${b.band} | ${b.leads} | ${b.mql} | ${b.sql} | ${pct(b.mql_to_sql)} | ${b.deals} | ${b.won} | ${b.lost} | ${b.open} | ${pct(b.win_rate)} |`);\n  L.push(\"\");\n  L.push(\"## By first-touch source\");\n  L.push(\"\");\n  L.push(\"| Source | Leads | MQL | SQL | Deals | Won |\");\n  L.push(\"|---|---|---|---|---|---|\");\n  for (const s of r.by_source) L.push(`| ${s.source} | ${s.lead} | ${s.mql} | ${s.sql} | ${s.deal} | ${s.won} |`);\n  L.push(\"\");\n  L.push(\"## Speed to lead (first-touch task SLA)\");\n  L.push(\"\");\n  L.push(\"| Queue | Tasks | Hit | Miss | Pending | Hit rate | Median min to first touch |\");\n  L.push(\"|---|---|---|---|---|---|---|\");\n  for (const [q, s] of Object.entries(r.sla.by_queue)) L.push(`| ${q} | ${s.tasks} | ${s.hit} | ${s.miss} | ${s.pending} | ${pct(s.hit_rate)} | ${s.median_minutes ?? \"n/a\"} |`);\n  const o = r.sla.overall;\n  L.push(`| all | ${o.tasks} | ${o.hit} | ${o.miss} | ${o.pending} | ${pct(o.hit_rate)} | ${o.median_minutes ?? \"n/a\"} |`);\n  L.push(\"\");\n  L.push(\"## Rejections and recycling\");\n  L.push(\"\");\n  L.push(`${r.rejections.total} rejected, ${r.accepted} accepted. ` + FUNNEL.reasons.map((x) => `${x} ${r.rejections.by_reason[x]}`).join(\", \") + \".\");\n  L.push(`Recycle queue: ${r.recycle.waiting} in nurture waiting for their recycle date, ${r.recycle.due} due now.`);\n  L.push(\"\");\n  L.push(`Scope: ${r.scope.counted} demo contacts counted; ${r.scope.excluded_non_demo} non-demo records left out.`);\n  return L.join(\"\\n\");\n}\n\n// test path: move demo deals to closed won / lost. A deal moves only if it exists and every contact on it is a demo contact.\n// asked: runSettings().close_deals; deals: batch read; dealContacts: deal id -> [contact ids]; contactEmails: contact id -> email\nfunction dealMoves(asked, { deals = [], dealContacts = {}, contactEmails = {}, now }) {\n  const byId = Object.fromEntries(deals.map((d) => [String(d.id), d]));\n  const updates = [];\n  const skipped = [];\n  const refused = [];\n  for (const a of asked) {\n    const d = byId[a.deal_id];\n    const cs = (dealContacts[a.deal_id] || []).map(String);\n    if (!d) refused.push({ deal_id: a.deal_id, why: \"deal not found\" });\n    else if (!cs.length) refused.push({ deal_id: a.deal_id, why: \"no contact on the deal: can't tell it is demo data\" });\n    else if (!cs.every((c) => isDemoEmail(contactEmails[c]))) refused.push({ deal_id: a.deal_id, why: \"a contact on the deal is not a demo contact (example.com)\" });\n    else if (prop(d, \"dealstage\") === a.stage) skipped.push(a.deal_id);\n    else {\n      const properties = { dealstage: a.stage, closedate: iso(now) };\n      if (a.stage === FUNNEL.lostStage) properties.closed_lost_reason = a.reason || \"lost\";\n      updates.push({ id: a.deal_id, properties });\n    }\n  }\n  return { updates, skipped, refused };\n}\n\nconst run = $('Run settings').first().json;\nconst body = (node) => {\n  const r = $(node).first().json;\n  return r.statusCode === 200 || r.statusCode === 207 ? r.body || {} : null;\n};\nconst dc = body('Deal contacts');\nif (!dc) throw new Error('Deal contacts: HubSpot read failed');\nconst dealContacts = Object.fromEntries((dc.results || []).map((r) => [String(r.from?.id), (r.to || []).map((t) => String(t.toObjectId))]));\nconst asked = Object.values(dealContacts).flat();\nconst ce = asked.length ? body('Deal contact emails') : { results: [] };\nif (!ce) throw new Error('Deal contact emails: HubSpot read failed');\nconst contactEmails = Object.fromEntries((ce.results || []).map((c) => [String(c.id), c.properties?.email || '']));\nconst rd = body('Read deals to move');\nif (!rd) throw new Error('Read deals to move: HubSpot read failed');\nconst m = dealMoves(run.close_deals, { deals: rd.results || [], dealContacts, contactEmails, now: run.now });\nreturn [{ json: { mode: 'close_deals', ...m } }];\n"
+   }
+  },
+  {
+   "name": "Any moves?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1540,
+    -100
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.updates.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Move deals",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1760,
+    -200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Plan moves\").first().json.updates }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Moves summary",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1980,
+    -100
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst m = $('Plan moves').first().json;\nconst moved = $('Move deals').isExecuted ? ($('Move deals').first().json.results || []).map((d) => ({ id: String(d.id), dealstage: d.properties?.dealstage })) : [];\nreturn [{ json: { ...m, moved, summary: `Funnel test path: ${moved.length} demo deals moved, ${m.skipped.length} already there, ${m.refused.length} refused` } }];\n"
+   }
+  }
+ ],
+ "connections": {
+  "Every week": {
+   "main": [
+    [
+     {
+      "node": "Run settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Test run": {
+   "main": [
+    [
+     {
+      "node": "Run settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Run settings": {
+   "main": [
+    [
+     {
+      "node": "Mode",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Mode": {
+   "main": [
+    [
+     {
+      "node": "Deal contacts",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Count contacts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Count contacts": {
+   "main": [
+    [
+     {
+      "node": "Pages",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Pages": {
+   "main": [
+    [
+     {
+      "node": "Find contacts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find contacts": {
+   "main": [
+    [
+     {
+      "node": "Contact ids",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contact ids": {
+   "main": [
+    [
+     {
+      "node": "Any contacts?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Any contacts?": {
+   "main": [
+    [
+     {
+      "node": "Plan reads",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan reads": {
+   "main": [
+    [
+     {
+      "node": "Read links",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read links": {
+   "main": [
+    [
+     {
+      "node": "Link ids",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Link ids": {
+   "main": [
+    [
+     {
+      "node": "Any deals or tasks?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Any deals or tasks?": {
+   "main": [
+    [
+     {
+      "node": "Plan record reads",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan record reads": {
+   "main": [
+    [
+     {
+      "node": "Read records",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read records": {
+   "main": [
+    [
+     {
+      "node": "Report",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal contacts": {
+   "main": [
+    [
+     {
+      "node": "Read deals to move",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read deals to move": {
+   "main": [
+    [
+     {
+      "node": "Deal contact emails",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal contact emails": {
+   "main": [
+    [
+     {
+      "node": "Plan moves",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan moves": {
+   "main": [
+    [
+     {
+      "node": "Any moves?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Any moves?": {
+   "main": [
+    [
+     {
+      "node": "Move deals",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Moves summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Move deals": {
+   "main": [
+    [
+     {
+      "node": "Moves summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

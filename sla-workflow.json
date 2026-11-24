@@ -1,0 +1,694 @@
+{
+ "name": "Inbound CRM: SLA watchdog",
+ "nodes": [
+  {
+   "name": "Every hour",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    100
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "hours",
+       "hoursInterval": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Test run",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "inbound-sla-watchdog-test",
+    "responseMode": "lastNode",
+    "options": {}
+   }
+  },
+  {
+   "name": "Run settings",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// SLA watchdog + speed to lead: pure functions, no I/O.\n// deploy.py pastes this file (plus sla_glue.js) into the watchdog's \"Plan\" Code node, so the tests here test what runs in n8n.\n// Rules in plain words: RULES.md, \"SLA watchdog\".\n\nconst SLA = {\n  // the routing workflow names every first-touch task \"[queue] First touch: <name>\" (route.js, task.subject)\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // written into the task body; the next run reads it back, so a task is escalated or measured only once\n  escalatedMarker: \"SLA missed: escalated\",\n  measuredMarker: \"Speed to lead:\",\n  lookbackDays: 7, // completed tasks older than this are not read again\n  searchLimit: 50, // per search; open + completed together stay inside HubSpot's 100-id batch read\n};\n\nfunction prop(t, k) {\n  return t?.properties?.[k] ?? \"\";\n}\n\n// HubSpot sends dates as ISO strings or as epoch milliseconds in a string\nfunction toMs(v) {\n  if (v === \"\" || v === null || v === undefined) return NaN;\n  return /^\\d+$/.test(String(v)) ? Number(v) : Date.parse(v);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\n// clock: the schedule uses the real time; a test run may pass { now } to see what the watchdog does hours from now\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = body.now === undefined || body.now === null || body.now === \"\" ? NaN : toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const ids = (v) => (Array.isArray(v) ? [...new Set(v.map(String).filter((x) => /^\\d+$/.test(x)))] : []);\n  const complete = ids(body.complete_task_ids);\n  const read = ids(body.read_task_ids);\n  return {\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    mode: complete.length ? \"complete\" : read.length ? \"read\" : \"watch\",\n    complete_task_ids: complete,\n    read_task_ids: read,\n    completed_since: now - SLA.lookbackDays * 86400e3,\n  };\n}\n\nfunction isFirstTouchTask(t) {\n  return SLA.firstTouchSubject.test(prop(t, \"hs_task_subject\"));\n}\n\nfunction isCompleted(t) {\n  return prop(t, \"hs_task_status\") === \"COMPLETED\";\n}\n\nfunction isOverdue(t, now) {\n  const due = toMs(prop(t, \"hs_timestamp\"));\n  return isFirstTouchTask(t) && !isCompleted(t) && Number.isFinite(due) && due < now;\n}\n\nfunction isEscalated(t) {\n  return String(prop(t, \"hs_task_body\")).includes(SLA.escalatedMarker);\n}\n\nfunction isMeasured(t) {\n  return String(prop(t, \"hs_task_body\")).includes(SLA.measuredMarker);\n}\n\n// null when the task is not overdue or was escalated before\nfunction escalation(t, now) {\n  if (!isOverdue(t, now) || isEscalated(t)) return null;\n  const due = toMs(prop(t, \"hs_timestamp\"));\n  const late = Math.round((now - due) / 60000);\n  const line = `${SLA.escalatedMarker} ${iso(now)} (due ${iso(due)}, ${late} min late; priority was ${prop(t, \"hs_task_priority\") || \"none\"}).`;\n  const body = String(prop(t, \"hs_task_body\"));\n  return { id: String(t.id), properties: { hs_task_priority: \"HIGH\", hs_task_body: body ? `${body}\\n${line}` : line } };\n}\n\n// minutes from the moment routing opened the task (= the form submission) to the moment a rep completed it\nfunction minutesToFirstTouch(t) {\n  const made = toMs(prop(t, \"hs_createdate\") || t?.createdAt);\n  const done = toMs(prop(t, \"hs_task_completion_date\"));\n  if (!Number.isFinite(made) || !Number.isFinite(done) || done < made) return null;\n  return Math.round((done - made) / 60000);\n}\n\n// null when there is nothing to record: not a completed first-touch task, already measured, no contact, or no completion time\nfunction speedRecord(t, contactId) {\n  if (!isFirstTouchTask(t) || !isCompleted(t) || isMeasured(t) || !contactId) return null;\n  const minutes = minutesToFirstTouch(t);\n  if (minutes === null) return null;\n  return { taskId: String(t.id), contactId: String(contactId), minutes, completedAt: toMs(prop(t, \"hs_task_completion_date\")) };\n}\n\n// tasks: fresh reads of the tasks the searches found; contactOf: task id -> contact id\nfunction plan({ tasks = [], contactOf = {}, now }) {\n  const overdue = tasks.filter((t) => isOverdue(t, now));\n  const escalations = overdue.map((t) => escalation(t, now)).filter(Boolean);\n  const records = tasks.map((t) => speedRecord(t, contactOf[String(t.id)])).filter(Boolean);\n  // one contact can have two completed tasks in one run: the contact keeps the latest, both tasks get marked\n  const latest = {};\n  for (const r of records) if (!latest[r.contactId] || r.completedAt > latest[r.contactId].completedAt) latest[r.contactId] = r;\n  const stamp = iso(now);\n  const taskUpdates = [\n    ...escalations,\n    ...records.map((r) => {\n      const body = String(prop(tasks.find((t) => String(t.id) === r.taskId), \"hs_task_body\"));\n      const line = `${SLA.measuredMarker} ${r.minutes} min (completed ${iso(r.completedAt)}, recorded ${stamp}).`;\n      return { id: r.taskId, properties: { hs_task_body: body ? `${body}\\n${line}` : line } };\n    }),\n  ];\n  const contactUpdates = Object.values(latest).map((r) => ({ id: r.contactId, properties: { minutes_to_first_touch: String(r.minutes) } }));\n  const firstTouch = tasks.filter(isFirstTouchTask);\n  return {\n    overdue_ids: overdue.map((t) => String(t.id)),\n    escalated_ids: escalations.map((e) => e.id),\n    already_escalated_ids: overdue.filter(isEscalated).map((t) => String(t.id)),\n    completed_ids: firstTouch.filter(isCompleted).map((t) => String(t.id)),\n    speed_records: records,\n    task_updates: taskUpdates,\n    contact_updates: contactUpdates,\n  };\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\n// the one line each run leaves behind (run output only: nothing is sent to a person)\nfunction summaryLine(p, run) {\n  const mins = p.speed_records.map((r) => r.minutes);\n  const med = median(mins);\n  return (\n    `SLA watchdog ${run.now_iso}${run.test_clock ? \" (test clock)\" : \"\"}: ` +\n    `${p.overdue_ids.length} overdue first-touch tasks, ${p.escalated_ids.length} escalated now, ${p.already_escalated_ids.length} already escalated; ` +\n    `${p.completed_ids.length} completed, ${p.speed_records.length} speed-to-lead recorded${med === null ? \"\" : ` (median ${med} min)`}.`\n  );\n}\n\nconst body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};\nreturn [{ json: runSettings(body, Date.now()) }];\n"
+   }
+  },
+  {
+   "name": "Mode",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    440,
+    200
+   ],
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Run settings\").first().json.mode }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "complete"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "complete"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $(\"Run settings\").first().json.mode }}",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "rightValue": "read"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "read"
+      }
+     ]
+    },
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "watch"
+    }
+   }
+  },
+  {
+   "name": "Complete tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Run settings\").first().json.complete_task_ids.map(id => ({ id, properties: { hs_task_status: \"COMPLETED\" } })) }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Find open tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    400
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"hs_task_status\", operator: \"NEQ\", value: \"COMPLETED\" }, { propertyName: \"hs_timestamp\", operator: \"LT\", value: String($(\"Run settings\").first().json.now) }] }], properties: [\"hs_task_subject\", \"hs_task_status\", \"hs_task_priority\", \"hs_task_body\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"], sorts: [{ propertyName: \"hs_timestamp\", direction: \"DESCENDING\" }], limit: 50 }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Find completed tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    880,
+    400
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/search",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ filterGroups: [{ filters: [{ propertyName: \"hs_task_status\", operator: \"EQ\", value: \"COMPLETED\" }, { propertyName: \"hs_task_completion_date\", operator: \"GTE\", value: String($(\"Run settings\").first().json.completed_since) }] }], properties: [\"hs_task_subject\", \"hs_task_status\", \"hs_task_priority\", \"hs_task_body\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"], sorts: [{ propertyName: \"hs_task_completion_date\", direction: \"DESCENDING\" }], limit: 50 }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Collect tasks",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1100,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst run = $('Run settings').first().json;\nconst found = (node) => ($(node).isExecuted ? $(node).first().json.results || [] : []).map((t) => String(t.id));\nconst ids = run.mode === 'read' ? run.read_task_ids : [...found('Find open tasks'), ...found('Find completed tasks')];\nreturn [{ json: { ids: [...new Set(ids)].slice(0, 100) } }];\n"
+   }
+  },
+  {
+   "name": "Any tasks?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1320,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Collect tasks\").first().json.ids.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Read tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1540,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"hs_task_subject\", \"hs_task_status\", \"hs_task_priority\", \"hs_task_body\", \"hs_timestamp\", \"hs_createdate\", \"hs_task_completion_date\"], inputs: $(\"Collect tasks\").first().json.ids.map(id => ({ id })) }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Contacts of tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1760,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v4/associations/tasks/contacts/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Collect tasks\").first().json.ids.map(id => ({ id })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Read contacts",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1980,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"email\", \"createdate\", \"minutes_to_first_touch\"], inputs: [...new Set(((($(\"Contacts of tasks\").first().json.body || {}).results) || []).flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].map(id => ({ id })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Plan",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2200,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// SLA watchdog + speed to lead: pure functions, no I/O.\n// deploy.py pastes this file (plus sla_glue.js) into the watchdog's \"Plan\" Code node, so the tests here test what runs in n8n.\n// Rules in plain words: RULES.md, \"SLA watchdog\".\n\nconst SLA = {\n  // the routing workflow names every first-touch task \"[queue] First touch: <name>\" (route.js, task.subject)\n  firstTouchSubject: /^\\[(enterprise_ae|midmarket_ae|smb_ae|sdr|partnerships)\\] First touch: /,\n  // written into the task body; the next run reads it back, so a task is escalated or measured only once\n  escalatedMarker: \"SLA missed: escalated\",\n  measuredMarker: \"Speed to lead:\",\n  lookbackDays: 7, // completed tasks older than this are not read again\n  searchLimit: 50, // per search; open + completed together stay inside HubSpot's 100-id batch read\n};\n\nfunction prop(t, k) {\n  return t?.properties?.[k] ?? \"\";\n}\n\n// HubSpot sends dates as ISO strings or as epoch milliseconds in a string\nfunction toMs(v) {\n  if (v === \"\" || v === null || v === undefined) return NaN;\n  return /^\\d+$/.test(String(v)) ? Number(v) : Date.parse(v);\n}\n\nfunction iso(ms) {\n  return new Date(ms).toISOString();\n}\n\n// clock: the schedule uses the real time; a test run may pass { now } to see what the watchdog does hours from now\nfunction runSettings(body = {}, realNow = Date.now()) {\n  const asked = body.now === undefined || body.now === null || body.now === \"\" ? NaN : toMs(body.now);\n  const now = Number.isFinite(asked) ? asked : realNow;\n  const ids = (v) => (Array.isArray(v) ? [...new Set(v.map(String).filter((x) => /^\\d+$/.test(x)))] : []);\n  const complete = ids(body.complete_task_ids);\n  const read = ids(body.read_task_ids);\n  return {\n    now,\n    now_iso: iso(now),\n    test_clock: Number.isFinite(asked),\n    mode: complete.length ? \"complete\" : read.length ? \"read\" : \"watch\",\n    complete_task_ids: complete,\n    read_task_ids: read,\n    completed_since: now - SLA.lookbackDays * 86400e3,\n  };\n}\n\nfunction isFirstTouchTask(t) {\n  return SLA.firstTouchSubject.test(prop(t, \"hs_task_subject\"));\n}\n\nfunction isCompleted(t) {\n  return prop(t, \"hs_task_status\") === \"COMPLETED\";\n}\n\nfunction isOverdue(t, now) {\n  const due = toMs(prop(t, \"hs_timestamp\"));\n  return isFirstTouchTask(t) && !isCompleted(t) && Number.isFinite(due) && due < now;\n}\n\nfunction isEscalated(t) {\n  return String(prop(t, \"hs_task_body\")).includes(SLA.escalatedMarker);\n}\n\nfunction isMeasured(t) {\n  return String(prop(t, \"hs_task_body\")).includes(SLA.measuredMarker);\n}\n\n// null when the task is not overdue or was escalated before\nfunction escalation(t, now) {\n  if (!isOverdue(t, now) || isEscalated(t)) return null;\n  const due = toMs(prop(t, \"hs_timestamp\"));\n  const late = Math.round((now - due) / 60000);\n  const line = `${SLA.escalatedMarker} ${iso(now)} (due ${iso(due)}, ${late} min late; priority was ${prop(t, \"hs_task_priority\") || \"none\"}).`;\n  const body = String(prop(t, \"hs_task_body\"));\n  return { id: String(t.id), properties: { hs_task_priority: \"HIGH\", hs_task_body: body ? `${body}\\n${line}` : line } };\n}\n\n// minutes from the moment routing opened the task (= the form submission) to the moment a rep completed it\nfunction minutesToFirstTouch(t) {\n  const made = toMs(prop(t, \"hs_createdate\") || t?.createdAt);\n  const done = toMs(prop(t, \"hs_task_completion_date\"));\n  if (!Number.isFinite(made) || !Number.isFinite(done) || done < made) return null;\n  return Math.round((done - made) / 60000);\n}\n\n// null when there is nothing to record: not a completed first-touch task, already measured, no contact, or no completion time\nfunction speedRecord(t, contactId) {\n  if (!isFirstTouchTask(t) || !isCompleted(t) || isMeasured(t) || !contactId) return null;\n  const minutes = minutesToFirstTouch(t);\n  if (minutes === null) return null;\n  return { taskId: String(t.id), contactId: String(contactId), minutes, completedAt: toMs(prop(t, \"hs_task_completion_date\")) };\n}\n\n// tasks: fresh reads of the tasks the searches found; contactOf: task id -> contact id\nfunction plan({ tasks = [], contactOf = {}, now }) {\n  const overdue = tasks.filter((t) => isOverdue(t, now));\n  const escalations = overdue.map((t) => escalation(t, now)).filter(Boolean);\n  const records = tasks.map((t) => speedRecord(t, contactOf[String(t.id)])).filter(Boolean);\n  // one contact can have two completed tasks in one run: the contact keeps the latest, both tasks get marked\n  const latest = {};\n  for (const r of records) if (!latest[r.contactId] || r.completedAt > latest[r.contactId].completedAt) latest[r.contactId] = r;\n  const stamp = iso(now);\n  const taskUpdates = [\n    ...escalations,\n    ...records.map((r) => {\n      const body = String(prop(tasks.find((t) => String(t.id) === r.taskId), \"hs_task_body\"));\n      const line = `${SLA.measuredMarker} ${r.minutes} min (completed ${iso(r.completedAt)}, recorded ${stamp}).`;\n      return { id: r.taskId, properties: { hs_task_body: body ? `${body}\\n${line}` : line } };\n    }),\n  ];\n  const contactUpdates = Object.values(latest).map((r) => ({ id: r.contactId, properties: { minutes_to_first_touch: String(r.minutes) } }));\n  const firstTouch = tasks.filter(isFirstTouchTask);\n  return {\n    overdue_ids: overdue.map((t) => String(t.id)),\n    escalated_ids: escalations.map((e) => e.id),\n    already_escalated_ids: overdue.filter(isEscalated).map((t) => String(t.id)),\n    completed_ids: firstTouch.filter(isCompleted).map((t) => String(t.id)),\n    speed_records: records,\n    task_updates: taskUpdates,\n    contact_updates: contactUpdates,\n  };\n}\n\nfunction median(xs) {\n  if (!xs.length) return null;\n  const s = [...xs].sort((a, b) => a - b);\n  const m = Math.floor(s.length / 2);\n  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;\n}\n\n// the one line each run leaves behind (run output only: nothing is sent to a person)\nfunction summaryLine(p, run) {\n  const mins = p.speed_records.map((r) => r.minutes);\n  const med = median(mins);\n  return (\n    `SLA watchdog ${run.now_iso}${run.test_clock ? \" (test clock)\" : \"\"}: ` +\n    `${p.overdue_ids.length} overdue first-touch tasks, ${p.escalated_ids.length} escalated now, ${p.already_escalated_ids.length} already escalated; ` +\n    `${p.completed_ids.length} completed, ${p.speed_records.length} speed-to-lead recorded${med === null ? \"\" : ` (median ${med} min)`}.`\n  );\n}\n\n// ---- n8n glue (deploy.py appends this to sla.js inside the watchdog's \"Plan\" Code node) ----\n// Reads the run settings and the fresh HubSpot reads, calls the pure functions above, and shapes every write.\nconst run = $('Run settings').first().json;\n// HTTP nodes set to \"never error\" return { body, statusCode }; the others return the body itself\nconst bodyOf = (node) => {\n  if (!$(node).isExecuted) return {};\n  const j = $(node).first().json;\n  return j.statusCode !== undefined ? j.body || {} : j;\n};\n// fresh batch reads, not the search results: HubSpot search lags a few seconds behind writes, a read by id does not\nconst tasks = bodyOf('Read tasks').results || [];\nconst contactOf = Object.fromEntries(\n  (bodyOf('Contacts of tasks').results || [])\n    .map((l) => [String(l.from?.id), String((l.to || [])[0]?.toObjectId ?? '')])\n    .filter(([, c]) => c),\n);\nconst contacts = Object.fromEntries((bodyOf('Read contacts').results || []).map((c) => [String(c.id), c]));\n\nif (run.mode === 'read') {\n  // test path: read back what earlier runs wrote, write nothing\n  const readback = tasks.map((t) => {\n    const c = contacts[contactOf[String(t.id)]];\n    return {\n      id: String(t.id),\n      subject: prop(t, 'hs_task_subject'),\n      status: prop(t, 'hs_task_status'),\n      priority: prop(t, 'hs_task_priority'),\n      due: prop(t, 'hs_timestamp'),\n      created: prop(t, 'hs_createdate') || t.createdAt || '',\n      completed: prop(t, 'hs_task_completion_date'),\n      escalated_marks: String(prop(t, 'hs_task_body')).split(SLA.escalatedMarker).length - 1,\n      measured_marks: String(prop(t, 'hs_task_body')).split(SLA.measuredMarker).length - 1,\n      contact_id: contactOf[String(t.id)] || null,\n      contact_minutes_to_first_touch: c ? c.properties?.minutes_to_first_touch ?? null : null,\n    };\n  });\n  return [{ json: { mode: 'read', now: run.now_iso, readback, task_updates: [], contact_updates: [], summary: `SLA watchdog read-back: ${readback.length} tasks` } }];\n}\n\nconst p = plan({ tasks, contactOf, now: run.now });\nreturn [{ json: { mode: 'watch', now: run.now_iso, test_clock: run.test_clock, ...p, summary: summaryLine(p, run) } }];\n"
+   }
+  },
+  {
+   "name": "Task updates?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2420,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Plan\").first().json.task_updates.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Update tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2640,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Plan\").first().json.task_updates }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Contact updates?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2860,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Plan\").first().json.contact_updates.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Update contacts",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    3080,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/contacts/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Plan\").first().json.contact_updates }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Summary",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3300,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst run = $('Run settings').first().json;\nif (run.mode === 'complete') {\n  const res = $('Complete tasks').first().json;\n  const done = (res.results || []).map((t) => String(t.id));\n  return [{ json: { mode: 'complete', summary: `SLA watchdog test: marked ${done.length} tasks completed`, completed_task_ids: done } }];\n}\nconst p = $('Plan').first().json;\nreturn [{ json: { ...p, wrote: { tasks: $('Update tasks').isExecuted, contacts: $('Update contacts').isExecuted } } }];\n"
+   }
+  }
+ ],
+ "connections": {
+  "Every hour": {
+   "main": [
+    [
+     {
+      "node": "Run settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Test run": {
+   "main": [
+    [
+     {
+      "node": "Run settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Run settings": {
+   "main": [
+    [
+     {
+      "node": "Mode",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Mode": {
+   "main": [
+    [
+     {
+      "node": "Complete tasks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Collect tasks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Find open tasks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Complete tasks": {
+   "main": [
+    [
+     {
+      "node": "Summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find open tasks": {
+   "main": [
+    [
+     {
+      "node": "Find completed tasks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find completed tasks": {
+   "main": [
+    [
+     {
+      "node": "Collect tasks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Collect tasks": {
+   "main": [
+    [
+     {
+      "node": "Any tasks?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Any tasks?": {
+   "main": [
+    [
+     {
+      "node": "Read tasks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Plan",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read tasks": {
+   "main": [
+    [
+     {
+      "node": "Contacts of tasks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contacts of tasks": {
+   "main": [
+    [
+     {
+      "node": "Read contacts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read contacts": {
+   "main": [
+    [
+     {
+      "node": "Plan",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan": {
+   "main": [
+    [
+     {
+      "node": "Task updates?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Task updates?": {
+   "main": [
+    [
+     {
+      "node": "Update tasks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Contact updates?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update tasks": {
+   "main": [
+    [
+     {
+      "node": "Contact updates?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contact updates?": {
+   "main": [
+    [
+     {
+      "node": "Update contacts",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update contacts": {
+   "main": [
+    [
+     {
+      "node": "Summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

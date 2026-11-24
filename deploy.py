@@ -1,0 +1,2255 @@
+"""Builds the 7 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report) from this folder and pushes them through n8n's API.
+
+Source of truth: route.js + glue.js (the routing code), sla.js + sla_glue.js (the watchdog code),
+decision.js + decision_glue.js (the rep decision code), hygiene.js + hygiene_glue.js (the nightly hygiene code),
+funnel.js + funnel_glue.js (the weekly funnel report) and the node lists below. Never edit the workflows in the n8n UI;
+change this file, run it, and commit. It re-reads each workflow after the push and checks the live code matches.
+Reads everything instance-specific from .env (never printed; key names in .env.example): N8N_URL, N8N_API_KEY,
+the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 7 workflow ids.
+Where .env is: $INBOUND_ENV_FILE, else .env in this folder, else ../../.env. Run: python3 deploy.py
+A workflow id missing from .env: this file creates that workflow (inactive), prints the id to add, and stops.
+"""
+
+import json
+import os
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# .env key per workflow. The schedules of the watchdog (feature 5, hourly), hygiene (feature 7, nightly) and funnel
+# report (feature 8, weekly) stay OFF: this file never activates them, it is the owner's call; they run as manual
+# executions through n8n's MCP server. Rep decision (feature 6) is webhook only, no schedule, so it is kept ACTIVE
+# (a webhook listens only on an active workflow).
+ID_KEYS = {
+    "ROUTING_ID": "INBOUND_WF_ROUTING_ID",
+    "SETUP_ID": "INBOUND_WF_SETUP_ID",
+    "RESET_ID": "INBOUND_WF_RESET_ID",
+    "WATCHDOG_ID": "INBOUND_WF_WATCHDOG_ID",
+    "DECISION_ID": "INBOUND_WF_DECISION_ID",
+    "HYGIENE_ID": "INBOUND_WF_HYGIENE_ID",
+    "FUNNEL_ID": "INBOUND_WF_FUNNEL_ID",
+}
+FOLDER = "Inbound routing (portfolio demo)"
+# the exported *-workflow.json files carry this instead of the real credential, so they hold nothing instance-specific
+CRED_PLACEHOLDER = {
+    "hubspotAppToken": {"id": "HUBSPOT_CREDENTIAL_ID", "name": "HubSpot service key"}
+}
+API = "https://api.hubapi.com"
+# availableInMCP: the setup, reset and watchdog workflows are run as manual executions through n8n's MCP server
+SETTINGS = {"executionOrder": "v1", "availableInMCP": True}
+QUEUES = [
+    "enterprise_ae",
+    "midmarket_ae",
+    "smb_ae",
+    "sdr",
+    "partnerships",
+    "nurture",
+    "disqualified",
+]
+SR = '$("Score and route").first().json'
+# feature 4: first-touch / last-touch attribution fields on the contact (written by glue.js via attribution() in route.js)
+TOUCH_PROPS = [
+    f"{t}_touch_{f}"
+    for t in ("first", "last")
+    for f in ("source", "medium", "campaign", "at")
+]
+# feature 7: the routing's "Find contact" reads the rep's last decision so a reject holds the lead where it sent it
+HOLD_PROPS = ["rep_decision", "rejection_reason", "recycle_date"]
+# feature 7: same lists as HYGIENE.seniorities / HYGIENE.functions in hygiene.js (hygiene.test.js checks the setup workflow)
+SENIORITIES = ["exec", "vp", "director", "manager", "ic", "student", "unknown"]
+FUNCTIONS = ["sales", "marketing", "revops-ops", "it", "finance", "founder", "other"]
+
+
+# feature 6: same codes as DECISION.reasons in decision.js (decision.test.js checks the setup workflow against it)
+REJECT_REASONS = [
+    "not_the_buyer",
+    "no_budget",
+    "bad_timing",
+    "too_small",
+    "duplicate",
+    "spam_or_competitor",
+]
+
+
+def decision_code() -> str:
+    pure = (
+        (HERE / "decision.js")
+        .read_text(encoding="utf-8")
+        .split("\nif (typeof module")[0]
+    )
+    return pure + "\n" + (HERE / "decision_glue.js").read_text(encoding="utf-8")
+
+
+def sla_code() -> str:
+    sla = (HERE / "sla.js").read_text(encoding="utf-8").split("\nif (typeof module")[0]
+    return sla + "\n" + (HERE / "sla_glue.js").read_text(encoding="utf-8")
+
+
+def hygiene_code() -> str:
+    pure = (
+        (HERE / "hygiene.js")
+        .read_text(encoding="utf-8")
+        .split("\nif (typeof module")[0]
+    )
+    return pure + "\n" + (HERE / "hygiene_glue.js").read_text(encoding="utf-8")
+
+
+def funnel_code() -> str:
+    pure = (
+        (HERE / "funnel.js").read_text(encoding="utf-8").split("\nif (typeof module")[0]
+    )
+    return pure + "\n" + (HERE / "funnel_glue.js").read_text(encoding="utf-8")
+
+
+# ---------- shared-secret header on the two webhooks that listen (routing, rep decision) ----------
+# The caller sends INBOUND_DEMO_WEBHOOK_KEY (repo .env) as `x-demo-key`. The workflow holds only the key's SHA-256; the
+# exported copies in this repo hold a placeholder instead, so neither the key nor its hash is ever committed.
+KEY_NAME = "INBOUND_DEMO_WEBHOOK_KEY"
+KEY_PLACEHOLDER = "__KEY_SHA256__"
+
+
+def key_hash() -> str:
+    import hashlib
+
+    key = env().get(KEY_NAME, "")
+    assert len(key) >= 32, f"{KEY_NAME} missing or short in the repo .env"
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def check_key_code() -> str:
+    pure = (
+        (HERE / "webhook_key.js")
+        .read_text(encoding="utf-8")
+        .split("\nif (typeof module")[0]
+    )
+    # the body is passed on (Check input reads $json.body); the headers, with the key, are not
+    return (
+        pure
+        + f"\nreturn {{ json: {{ key_ok: keyOk($json.headers, '{KEY_PLACEHOLDER}'), body: $json.body }} }};\n"
+    )
+
+
+def key_nodes(x: int, y: int) -> list[tuple[dict, list[int]]]:
+    return [
+        (code("Check key", check_key_code(), each=True), [x, y]),
+        (if_true("Key ok?", "={{ $json.key_ok }}"), [x + 110, y]),
+        (
+            respond(
+                "Respond 401",
+                j('{ status: 401, error: "missing or wrong x-demo-key header" }'),
+                401,
+            ),
+            [x + 220, y + 260],
+        ),
+    ]
+
+
+def route_code() -> str:
+    route = (
+        (HERE / "route.js").read_text(encoding="utf-8").split("\nif (typeof module")[0]
+    )
+    return route + "\n" + (HERE / "glue.js").read_text(encoding="utf-8")
+
+
+# ---------- n8n API ----------
+def env_path() -> Path:
+    tries = [
+        os.environ.get("INBOUND_ENV_FILE"),
+        HERE / ".env",
+        HERE.parents[1] / ".env",
+    ]
+    for p in tries:
+        if p and Path(p).is_file():
+            return Path(p)
+    raise SystemExit(
+        "no .env found: copy .env.example to .env in this folder and fill it in (or set INBOUND_ENV_FILE)"
+    )
+
+
+def env() -> dict[str, str]:
+    out = {}
+    for line in env_path().read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def workflow_id(var: str) -> str:
+    """The workflow id for ROUTING_ID, SETUP_ID, ...; "" if its .env key is not set yet."""
+    return env().get(ID_KEYS[var], "")
+
+
+def cred() -> dict:
+    """The n8n credential every HubSpot node uses (an n8n "HubSpot App Token" credential, made in the n8n UI)."""
+    e = env()
+    cid, name = e.get("N8N_HUBSPOT_CRED_ID", ""), e.get("N8N_HUBSPOT_CRED_NAME", "")
+    if not cid or not name:
+        raise SystemExit(
+            "N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME missing in .env: make a HubSpot App Token credential in n8n "
+            "(a private app / service key with CRM scopes) and put its id and name there"
+        )
+    return {"hubspotAppToken": {"id": cid, "name": name}}
+
+
+def call(method: str, path: str, body: dict | None = None) -> dict:
+    e = env()
+    req = urllib.request.Request(
+        e["N8N_URL"].rstrip("/") + "/api/v1" + path,
+        method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={
+            "X-N8N-API-KEY": e["N8N_API_KEY"],
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+    except (
+        urllib.error.HTTPError
+    ) as err:  # status and body only, never the URL or headers
+        raise SystemExit(
+            f"{method} {path.split('?')[0]} -> {err.code}: {err.read()[:600]!r}"
+        ) from None
+
+
+# ---------- node builders ----------
+def code(name: str, js: str, each: bool = False) -> dict:
+    mode = "runOnceForEachItem" if each else "runOnceForAllItems"
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "parameters": {"mode": mode, "language": "javaScript", "jsCode": js},
+    }
+
+
+def hubspot(
+    name: str,
+    method: str,
+    url: str,
+    body: str | None = None,
+    never_error: bool = False,
+    pace_ms: int = 0,
+) -> dict:
+    p: dict = {
+        "method": method,
+        "url": url,
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+    }
+    if body:
+        p |= {
+            "sendBody": True,
+            "contentType": "json",
+            "specifyBody": "json",
+            "jsonBody": body,
+        }
+    if never_error:
+        p["options"] = {
+            "response": {"response": {"neverError": True, "fullResponse": True}}
+        }
+    if pace_ms:  # one request per item, spaced out: HubSpot search allows ~5 requests a second per portal
+        p.setdefault("options", {})["batching"] = {
+            "batch": {"batchSize": 1, "batchInterval": pace_ms}
+        }
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "parameters": p,
+        "credentials": cred(),
+    }
+
+
+def cond(left: str, op: dict, right=None) -> dict:
+    c = {"leftValue": left, "operator": op}
+    if right is not None:
+        c["rightValue"] = right
+    return {
+        "options": {
+            "caseSensitive": True,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2,
+        },
+        "conditions": [c],
+        "combinator": "and",
+    }
+
+
+def if_true(name: str, left: str) -> dict:
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "parameters": {
+            "conditions": cond(
+                left, {"type": "boolean", "operation": "true", "singleValue": True}
+            )
+        },
+    }
+
+
+def switch(name: str, left: str, keys: list[str], fallback: str) -> dict:
+    rules = [
+        {
+            "conditions": cond(left, {"type": "string", "operation": "equals"}, k),
+            "renameOutput": True,
+            "outputKey": k,
+        }
+        for k in keys
+    ]
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "parameters": {
+            "rules": {"values": rules},
+            "options": {"fallbackOutput": "extra", "renameFallbackOutput": fallback},
+        },
+    }
+
+
+def respond(name: str, body: str, status: int | str | None = None) -> dict:
+    p: dict = {"respondWith": "json", "responseBody": body}
+    if status:
+        p["options"] = {"responseCode": status}
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "parameters": p,
+    }
+
+
+def j(expr: str) -> str:
+    return "={{ JSON.stringify(" + expr + ") }}"
+
+
+CHECK_JS = r"""
+const b = $json.body || {};
+const email = String(b.email || '').trim().toLowerCase();
+const errors = [];
+if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errors.push('email missing or malformed');
+if (!String(b.source || '').trim()) errors.push('source missing');
+return { json: { ok: errors.length === 0, errors, email, domain: (String(b.domain || '').trim() || email.split('@')[1] || '').toLowerCase() } };
+"""
+
+CONTACT_ID = '$("Upsert contact").first().json.results[0].id'
+FOUND = '($("Find contact").first().json.results || [])[0]'
+# the company this lead belongs to: the one found, or the one just created
+COMPANY_ID = f'({SR}.company.id || ($("Create company").isExecuted ? $("Create company").first().json.id : ""))'
+PREPARE_DEAL_JS = """
+const sr = $('Score and route').first().json;
+const contactId = $('Upsert contact').first().json.results[0].id;
+const companyId = sr.company.id || ($('Create company').isExecuted ? $('Create company').first().json.id : null);
+const associations = [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 3 }] }];
+if (companyId) associations.push({ to: { id: companyId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 5 }] });
+return [{ json: { body: { properties: sr.deal, associations } } }];
+"""
+
+RESPONSE_JS = """
+const sr = $('Score and route').first().json;
+const created = $('Create company').isExecuted ? $('Create company').first().json.id : null;
+return [{ json: {
+  queue: sr.queue, score: sr.score, reasons: sr.reasons, held: sr.held, duplicate: sr.duplicate,
+  contact_id: $('Upsert contact').first().json.results[0].id,
+  company_action: sr.company_action, company_id: sr.company.id || created || null, company_matches: sr.company_matches,
+  deal_id: $('Create deal').isExecuted ? $('Create deal').first().json.id : null, open_deals: sr.open_deals,
+  task_id: $('Create task').isExecuted ? $('Create task').first().json.id : null,
+  touch: sr.touch, first_touch_written: sr.first_touch_written, stored_touch: sr.stored_touch,
+} }];
+"""
+
+
+def routing_nodes() -> tuple[list[dict], dict]:
+    contact_search = j(
+        '{ filterGroups: [{ filters: [{ propertyName: "email", operator: "EQ", value: $json.email }] }],'
+        f" properties: {json.dumps(['routed_to', 'lifecyclestage', 'last_submission_id', *TOUCH_PROPS, *HOLD_PROPS])}, limit: 1 }}"
+    )
+    company_search = j(
+        '{ filterGroups: [{ filters: [{ propertyName: "domain", operator: "EQ", value: $("Check input").first().json.domain }] }],'
+        ' properties: ["domain", "name", "account_queue", "numberofemployees", "country"],'
+        ' sorts: [{ propertyName: "createdate", direction: "ASCENDING" }], limit: 1 }'
+    )
+    nodes = [
+        (
+            {
+                "name": "Form submission",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "inbound-lead-demo",
+                    "responseMode": "responseNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        *key_nodes(60, 300),
+        (code("Check input", CHECK_JS, each=True), [220, 300]),
+        (if_true("Valid?", "={{ $json.ok }}"), [440, 300]),
+        (respond("Respond 400", j("{ errors: $json.errors }"), 400), [660, 500]),
+        (
+            hubspot(
+                "Find contact",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/search",
+                contact_search,
+            ),
+            [660, 200],
+        ),
+        # feature 8 (gap b): an existing contact's deals, read by association, so "has an open deal" doesn't wait on a count
+        (if_true("Existing contact?", f"={{{{ Boolean({FOUND}) }}}}"), [770, 200]),
+        (
+            hubspot(
+                "Contact deals",
+                "GET",
+                f"={API}/crm/v4/objects/contacts/{{{{ {FOUND}.id }}}}/associations/deals?limit=100",
+                never_error=True,
+            ),
+            [880, 60],
+        ),
+        (
+            hubspot(
+                "Deal stages",
+                "POST",
+                f"{API}/crm/v3/objects/deals/batch/read",
+                j(
+                    '{ properties: ["dealstage"], inputs: (($("Contact deals").first().json.body || {}).results || []).map(r => ({ id: String(r.toObjectId) })) }'
+                ),
+                never_error=True,
+            ),
+            [990, 60],
+        ),
+        (
+            hubspot(
+                "Find company",
+                "POST",
+                f"{API}/crm/v3/objects/companies/search",
+                company_search,
+            ),
+            [1100, 200],
+        ),
+        (hubspot("Get owner", "GET", f"{API}/crm/v3/owners/?limit=1"), [1210, 200]),
+        (code("Score and route", route_code()), [1320, 200]),
+        (
+            hubspot(
+                "Upsert contact",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/upsert",
+                j(
+                    f'{{ inputs: [{{ idProperty: "email", id: {SR}.email, properties: {SR}.properties }}] }}'
+                ),
+            ),
+            [1980, 200],
+        ),
+        # company first, contact second: HubSpot's own "create a company for every new email domain" setting
+        # then finds this company and links to it instead of making a duplicate (seen live 22 Nov)
+        (
+            switch(
+                "Company action",
+                f"={{{{ {SR}.company_action }}}}",
+                ["create", "update", "link"],
+                "none",
+            ),
+            [1540, 200],
+        ),
+        (
+            hubspot(
+                "Create company",
+                "POST",
+                f"{API}/crm/v3/objects/companies",
+                j(f"{{ properties: {SR}.company.properties }}"),
+            ),
+            [1760, 60],
+        ),
+        (
+            hubspot(
+                "Update company",
+                "PATCH",
+                f"={API}/crm/v3/objects/companies/{{{{ {SR}.company.id }}}}",
+                j(f"{{ properties: {SR}.company.properties }}"),
+            ),
+            [1760, 220],
+        ),
+        (if_true("Has a company?", f"={{{{ Boolean({COMPANY_ID}) }}}}"), [2200, 200]),
+        (
+            hubspot(
+                "Link contact to company",
+                "PUT",
+                f"={API}/crm/v4/objects/contact/{{{{ {CONTACT_ID} }}}}/associations/default/company/{{{{ {COMPANY_ID} }}}}",
+            ),
+            [2420, 140],
+        ),
+        (if_true("Needs a deal?", f"={{{{ {SR}.needs_deal }}}}"), [2640, 200]),
+        (code("Prepare deal", PREPARE_DEAL_JS), [2860, 100]),
+        (
+            hubspot(
+                "Create deal", "POST", f"{API}/crm/v3/objects/deals", j("$json.body")
+            ),
+            [3080, 100],
+        ),
+        (if_true("Needs a task?", f"={{{{ {SR}.needs_task }}}}"), [3300, 200]),
+        (
+            hubspot(
+                "Create task",
+                "POST",
+                f"{API}/crm/v3/objects/tasks",
+                j(
+                    f'{{ properties: {SR}.task, associations: [{{ to: {{ id: {CONTACT_ID} }}, types: [{{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }}] }}] }}'
+                ),
+            ),
+            [3520, 100],
+        ),
+        (code("Build response", RESPONSE_JS), [3740, 200]),
+        (respond("Respond routed", j("$json")), [3960, 200]),
+    ]
+    edges = [
+        ("Form submission", 0, "Check key"),
+        ("Check key", 0, "Key ok?"),
+        ("Key ok?", 0, "Check input"),
+        ("Key ok?", 1, "Respond 401"),
+        ("Check input", 0, "Valid?"),
+        ("Valid?", 0, "Find contact"),
+        ("Valid?", 1, "Respond 400"),
+        ("Find contact", 0, "Existing contact?"),
+        ("Existing contact?", 0, "Contact deals"),
+        ("Existing contact?", 1, "Find company"),
+        ("Contact deals", 0, "Deal stages"),
+        ("Deal stages", 0, "Find company"),
+        ("Find company", 0, "Get owner"),
+        ("Get owner", 0, "Score and route"),
+        ("Score and route", 0, "Company action"),
+        ("Company action", 0, "Create company"),
+        ("Company action", 1, "Update company"),
+        ("Company action", 2, "Upsert contact"),
+        ("Company action", 3, "Upsert contact"),
+        ("Create company", 0, "Upsert contact"),
+        ("Update company", 0, "Upsert contact"),
+        ("Upsert contact", 0, "Has a company?"),
+        ("Has a company?", 0, "Link contact to company"),
+        ("Has a company?", 1, "Needs a deal?"),
+        ("Link contact to company", 0, "Needs a deal?"),
+        ("Needs a deal?", 0, "Prepare deal"),
+        ("Needs a deal?", 1, "Needs a task?"),
+        ("Prepare deal", 0, "Create deal"),
+        ("Create deal", 0, "Needs a task?"),
+        ("Needs a task?", 0, "Create task"),
+        ("Needs a task?", 1, "Build response"),
+        ("Create task", 0, "Build response"),
+        ("Build response", 0, "Respond routed"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+PROPS = [
+    (
+        "contacts",
+        {
+            "name": "routed_to",
+            "label": "Routed to",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": q, "value": q, "displayOrder": i}
+                for i, q in enumerate(QUEUES)
+            ],
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "lead_score",
+            "label": "Lead score",
+            "type": "number",
+            "fieldType": "number",
+            "groupName": "contactinformation",
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "routing_reason",
+            "label": "Routing reason",
+            "type": "string",
+            "fieldType": "textarea",
+            "groupName": "contactinformation",
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "last_submission_id",
+            "label": "Last form submission ID",
+            "type": "string",
+            "fieldType": "text",
+            "groupName": "contactinformation",
+        },
+    ),
+    *(
+        (
+            "contacts",
+            {
+                "name": name,
+                "label": name.replace("_", " ").capitalize().replace(" at", " date"),
+                "type": "datetime" if name.endswith("_at") else "string",
+                "fieldType": "date" if name.endswith("_at") else "text",
+                "groupName": "contactinformation",
+            },
+        )
+        for name in TOUCH_PROPS
+    ),
+    (
+        "contacts",
+        {
+            "name": "minutes_to_first_touch",
+            "label": "Minutes to first touch",
+            "description": "Minutes from the routing task being opened (the form submission) to a rep completing it. Written by the SLA watchdog.",
+            "type": "number",
+            "fieldType": "number",
+            "groupName": "contactinformation",
+        },
+    ),
+    # feature 6: rep accept / reject
+    (
+        "contacts",
+        {
+            "name": "rep_decision",
+            "label": "Rep decision",
+            "description": "accept or reject, written by the rep decision workflow. The latest decision wins.",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": d, "value": d, "displayOrder": i}
+                for i, d in enumerate(["accept", "reject"])
+            ],
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "rejection_reason",
+            "label": "Rejection reason",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": r, "value": r, "displayOrder": i}
+                for i, r in enumerate(REJECT_REASONS)
+            ],
+        },
+    ),
+    *(
+        (
+            "contacts",
+            {
+                "name": name,
+                "label": label,
+                "type": "datetime",
+                "fieldType": "date",
+                "groupName": "contactinformation",
+            },
+        )
+        for name, label in (
+            ("accepted_at", "Accepted at"),
+            ("rejected_at", "Rejected at"),
+        )
+    ),
+    (
+        "contacts",
+        {
+            "name": "recycle_date",
+            "label": "Recycle date",
+            "description": "When a lead rejected to nurture is due to be looked at again.",
+            "type": "date",
+            "fieldType": "date",
+            "groupName": "contactinformation",
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "decision_queue",
+            "label": "Decision queue",
+            "description": "The queue the lead was in when the rep accepted or rejected it.",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": q, "value": q, "displayOrder": i}
+                for i, q in enumerate(QUEUES)
+            ],
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "decision_note",
+            "label": "Decision note",
+            "type": "string",
+            "fieldType": "textarea",
+            "groupName": "contactinformation",
+        },
+    ),
+    # feature 7: data hygiene
+    *(
+        (
+            "contacts",
+            {
+                "name": name,
+                "label": label,
+                "description": desc,
+                "type": "enumeration",
+                "fieldType": "select",
+                "groupName": "contactinformation",
+                "options": [
+                    {"label": v, "value": v, "displayOrder": i}
+                    for i, v in enumerate(values)
+                ],
+            },
+        )
+        for name, label, desc, values in (
+            (
+                "title_seniority",
+                "Seniority (from title)",
+                "Mapped from the job title by the nightly data-hygiene job.",
+                SENIORITIES,
+            ),
+            (
+                "title_function",
+                "Function (from title)",
+                "Mapped from the job title by the nightly data-hygiene job.",
+                FUNCTIONS,
+            ),
+        )
+    ),
+    (
+        "contacts",
+        {
+            "name": "recycled_at",
+            "label": "Recycled at",
+            "description": "When the data-hygiene job moved this lead from nurture back to sdr on its recycle date.",
+            "type": "datetime",
+            "fieldType": "date",
+            "groupName": "contactinformation",
+        },
+    ),
+    (
+        "companies",
+        {
+            "name": "account_queue",
+            "label": "Account queue",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "companyinformation",
+            "options": [
+                {"label": q, "value": q, "displayOrder": i}
+                for i, q in enumerate(QUEUES[:3])
+            ],
+        },
+    ),
+]
+
+
+def setup_nodes() -> tuple[list[dict], dict]:
+    defs = json.dumps([{"objectType": o, "def": d} for o, d in PROPS])
+    nodes = [
+        (
+            {
+                "name": "Run once",
+                "type": "n8n-nodes-base.manualTrigger",
+                "typeVersion": 1,
+                "parameters": {},
+            },
+            [0, 0],
+        ),
+        (
+            code("Property definitions", f"return {defs}.map(p => ({{ json: p }}));"),
+            [220, 0],
+        ),
+        (
+            hubspot(
+                "Create property",
+                "POST",
+                "={{ 'https://api.hubapi.com/crm/v3/properties/' + $json.objectType }}",
+                j("$json.def"),
+                never_error=True,
+            ),
+            [440, 0],
+        ),
+    ]
+    edges = [
+        ("Run once", 0, "Property definitions"),
+        ("Property definitions", 0, "Create property"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- reset: archive the demo records so the live replay can start clean ----------
+# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv and funnel-leads.csv (all on reserved example.com
+# subdomains) plus the smoke lead. Searches go 100 emails / 30 domains at a time, so the 300 funnel leads fit in one run.
+# HubSpot archive = recycle bin, restorable for 90 days.
+SMOKE = {
+    "email": "sam@smoketest-demo.example.com",
+    "domain": "smoketest-demo.example.com",
+}
+DEMO_CSVS = (
+    "leads.csv",
+    "hygiene-leads.csv",  # feature 7's extra messy leads
+    "funnel-leads.csv",  # feature 8's 300 synthetic leads (funnel_data.js)
+)
+
+DEMO_SEARCHES_JS = """
+const recs = __RECS__;
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const search = (objectType, prop, values) => ({ json: { objectType, prop, values,
+  body: { filterGroups: [{ filters: [{ propertyName: prop, operator: 'IN', values }] }], properties: [prop], limit: 100 } } });
+return [...chunk(recs.emails, 100).map((v) => search('contacts', 'email', v)), ...chunk(recs.domains, 30).map((v) => search('companies', 'domain', v))];
+"""
+
+# guard: every record found must carry one of the exact demo emails / domains asked for, and be on example.com; else stop
+FOUND_JS = r"""
+const asked = $('Demo records').all().map((i) => i.json);
+const found = { contacts: new Set(), companies: new Set() };
+let more = false;
+$('Find demo records').all().forEach((it, i) => {
+  const a = asked[i];
+  const r = it.json;
+  if (r.statusCode !== 200) throw new Error(`Find demo records (${a.objectType}): HubSpot answered ${r.statusCode}`);
+  const want = new Set(a.values);
+  for (const x of r.body.results || []) {
+    const v = String(x.properties?.[a.prop] || '').trim().toLowerCase();
+    // contacts: one of the exact demo emails (L02's made-up gmail.com address included); companies: also on example.com
+    if (!want.has(v) || (a.objectType === 'companies' && !/(^|\.)example\.com$/.test(v))) throw new Error(`reset found a record outside the demo list (${a.objectType} ${x.id}): stopped, nothing archived`);
+    found[a.objectType].add(String(x.id));
+  }
+  if (Number(r.body.total || 0) > (r.body.results || []).length) more = true;
+});
+const contacts = [...found.contacts];
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const link_reads = chunk(contacts, 100).flatMap((ids) => ['deals', 'tasks'].map((to) => ({ to, inputs: ids.map((id) => ({ id })) })));
+return [{ json: { contacts, companies: [...found.companies], more, link_reads } }];
+"""
+
+LINK_READS_JS = """
+return $('Found').first().json.link_reads.map((r) => ({ json: r }));
+"""
+
+PLAN_ARCHIVE_JS = """
+const f = $('Found').first().json;
+const linked = { deals: new Set(), tasks: new Set() };
+if ($('Read links').isExecuted) {
+  const plans = $('Link reads').all().map((i) => i.json);
+  $('Read links').all().forEach((it, i) => {
+    const r = it.json;
+    if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`Read links: HubSpot answered ${r.statusCode}`);
+    for (const x of (r.body || {}).results || []) for (const t of x.to || []) linked[plans[i].to].add(String(t.toObjectId));
+  });
+}
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const plan = { contacts: f.contacts, companies: f.companies, deals: [...linked.deals], tasks: [...linked.tasks] };
+const batches = Object.entries(plan).flatMap(([objectType, ids]) => chunk(ids, 100).map((part) => ({ objectType, ids: part })));
+return [{ json: { counts: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.length])), batches, more: f.more } }];
+"""
+
+ARCHIVE_BATCHES_JS = """
+return $('Plan archive').first().json.batches.map((b) => ({ json: b }));
+"""
+
+SUMMARY_JS = """
+const p = $('Plan archive').first().json;
+const statuses = $('Archive').isExecuted ? $('Archive').all().map((i, n) => ({ objectType: $('Archive batches').all()[n].json.objectType, status: i.json.statusCode })) : [];
+const failed = statuses.filter((s) => s.status !== 204 && s.status !== 200);
+return [{ json: { archived: p.counts, batches: statuses.length, failed, more: p.more,
+  summary: `Reset: archived ${Object.entries(p.counts).map(([k, v]) => `${v} ${k}`).join(', ')}${failed.length ? `; ${failed.length} batches FAILED` : ''}${p.more ? '; more demo records remain: run reset again' : ''}.` } }];
+"""
+
+
+def demo_records() -> dict:
+    import csv
+
+    rows = []
+    for name in DEMO_CSVS:
+        with (HERE / name).open(encoding="utf-8") as f:
+            rows += list(csv.DictReader(f))
+    emails = sorted({r["email"].strip().lower() for r in rows} | {SMOKE["email"]})
+    domains = {(r["domain"] or r["email"].split("@")[1]).strip().lower() for r in rows}
+    domains = sorted(
+        (domains | {SMOKE["domain"]})
+        - {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com"}
+    )
+    assert all(d.endswith("example.com") for d in domains), (
+        "reset may only touch example.com demo domains"
+    )
+    assert all(
+        e.split("@")[1] in domains
+        or e.split("@")[1] in {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com"}
+        for e in emails
+    )
+    return {"emails": emails, "domains": domains}
+
+
+def reset_nodes() -> tuple[list[dict], list]:
+    recs = json.dumps(demo_records())
+    nodes = [
+        (
+            {
+                "name": "Run reset",
+                "type": "n8n-nodes-base.manualTrigger",
+                "typeVersion": 1,
+                "parameters": {},
+            },
+            [0, 0],
+        ),
+        (code("Demo records", DEMO_SEARCHES_JS.replace("__RECS__", recs)), [220, 0]),
+        (
+            hubspot(
+                "Find demo records",
+                "POST",
+                "={{ 'https://api.hubapi.com/crm/v3/objects/' + $json.objectType + '/search' }}",
+                j("$json.body"),
+                never_error=True,
+                pace_ms=250,
+            ),
+            [440, 0],
+        ),
+        (code("Found", FOUND_JS), [660, 0]),
+        (if_true("Any demo contacts?", "={{ $json.link_reads.length > 0 }}"), [880, 0]),
+        (code("Link reads", LINK_READS_JS), [1100, -100]),
+        (
+            hubspot(
+                "Read links",
+                "POST",
+                "={{ 'https://api.hubapi.com/crm/v4/associations/contacts/' + $json.to + '/batch/read' }}",
+                j("{ inputs: $json.inputs }"),
+                never_error=True,
+                pace_ms=150,
+            ),
+            [1320, -100],
+        ),
+        (code("Plan archive", PLAN_ARCHIVE_JS), [1540, 0]),
+        (if_true("Anything to archive?", "={{ $json.batches.length > 0 }}"), [1760, 0]),
+        (code("Archive batches", ARCHIVE_BATCHES_JS), [1980, -100]),
+        (
+            hubspot(
+                "Archive",
+                "POST",
+                "={{ 'https://api.hubapi.com/crm/v3/objects/' + $json.objectType + '/batch/archive' }}",
+                j("{ inputs: $json.ids.map(id => ({ id })) }"),
+                never_error=True,
+                pace_ms=150,
+            ),
+            [2200, -100],
+        ),
+        (code("Summary", SUMMARY_JS), [2420, 0]),
+    ]
+    edges = [
+        ("Run reset", 0, "Demo records"),
+        ("Demo records", 0, "Find demo records"),
+        ("Find demo records", 0, "Found"),
+        ("Found", 0, "Any demo contacts?"),
+        ("Any demo contacts?", 0, "Link reads"),
+        ("Any demo contacts?", 1, "Plan archive"),
+        ("Link reads", 0, "Read links"),
+        ("Read links", 0, "Plan archive"),
+        ("Plan archive", 0, "Anything to archive?"),
+        ("Anything to archive?", 0, "Archive batches"),
+        ("Anything to archive?", 1, "Summary"),
+        ("Archive batches", 0, "Archive"),
+        ("Archive", 0, "Summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- feature 5: SLA watchdog + speed to lead ----------
+# Hourly schedule (left OFF) + a test webhook that is only ever run as a manual execution while the workflow is inactive.
+# Test body: { now } moves the clock, { complete_task_ids } marks tasks done, { read_task_ids } reads tasks back.
+RUN = '$("Run settings").first().json'
+TASK_PROPS = [
+    "hs_task_subject",
+    "hs_task_status",
+    "hs_task_priority",
+    "hs_task_body",
+    "hs_timestamp",
+    "hs_createdate",
+    "hs_task_completion_date",
+]
+
+RUN_SETTINGS_JS = """
+const body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};
+return [{ json: runSettings(body, Date.now()) }];
+"""
+
+COLLECT_JS = """
+const run = $('Run settings').first().json;
+const found = (node) => ($(node).isExecuted ? $(node).first().json.results || [] : []).map((t) => String(t.id));
+const ids = run.mode === 'read' ? run.read_task_ids : [...found('Find open tasks'), ...found('Find completed tasks')];
+return [{ json: { ids: [...new Set(ids)].slice(0, 100) } }];
+"""
+
+WATCH_SUMMARY_JS = """
+const run = $('Run settings').first().json;
+if (run.mode === 'complete') {
+  const res = $('Complete tasks').first().json;
+  const done = (res.results || []).map((t) => String(t.id));
+  return [{ json: { mode: 'complete', summary: `SLA watchdog test: marked ${done.length} tasks completed`, completed_task_ids: done } }];
+}
+const p = $('Plan').first().json;
+return [{ json: { ...p, wrote: { tasks: $('Update tasks').isExecuted, contacts: $('Update contacts').isExecuted } } }];
+"""
+
+
+def watchdog_nodes() -> tuple[list[dict], list]:
+    open_search = j(
+        '{ filterGroups: [{ filters: [{ propertyName: "hs_task_status", operator: "NEQ", value: "COMPLETED" },'
+        f' {{ propertyName: "hs_timestamp", operator: "LT", value: String({RUN}.now) }}] }}],'
+        f' properties: {json.dumps(TASK_PROPS)}, sorts: [{{ propertyName: "hs_timestamp", direction: "DESCENDING" }}], limit: 50 }}'
+    )
+    done_search = j(
+        '{ filterGroups: [{ filters: [{ propertyName: "hs_task_status", operator: "EQ", value: "COMPLETED" },'
+        f' {{ propertyName: "hs_task_completion_date", operator: "GTE", value: String({RUN}.completed_since) }}] }}],'
+        f' properties: {json.dumps(TASK_PROPS)}, sorts: [{{ propertyName: "hs_task_completion_date", direction: "DESCENDING" }}], limit: 50 }}'
+    )
+    ids = '$("Collect tasks").first().json.ids'
+    nodes = [
+        (
+            {
+                "name": "Every hour",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "parameters": {
+                    "rule": {"interval": [{"field": "hours", "hoursInterval": 1}]}
+                },
+            },
+            [0, 100],
+        ),
+        (
+            {
+                "name": "Test run",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "inbound-sla-watchdog-test",
+                    "responseMode": "lastNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        (
+            code(
+                "Run settings",
+                sla_code().split("\n// ---- n8n glue")[0] + RUN_SETTINGS_JS,
+            ),
+            [220, 200],
+        ),
+        (
+            switch("Mode", f"={{{{ {RUN}.mode }}}}", ["complete", "read"], "watch"),
+            [440, 200],
+        ),
+        (
+            hubspot(
+                "Complete tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/update",
+                j(
+                    f'{{ inputs: {RUN}.complete_task_ids.map(id => ({{ id, properties: {{ hs_task_status: "COMPLETED" }} }})) }}'
+                ),
+            ),
+            [660, 0],
+        ),
+        (
+            hubspot(
+                "Find open tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/search",
+                open_search,
+            ),
+            [660, 400],
+        ),
+        (
+            hubspot(
+                "Find completed tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/search",
+                done_search,
+            ),
+            [880, 400],
+        ),
+        (code("Collect tasks", COLLECT_JS), [1100, 200]),
+        (if_true("Any tasks?", f"={{{{ {ids}.length > 0 }}}}"), [1320, 200]),
+        (
+            hubspot(
+                "Read tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(TASK_PROPS)}, inputs: {ids}.map(id => ({{ id }})) }}"
+                ),
+            ),
+            [1540, 100],
+        ),
+        (
+            hubspot(
+                "Contacts of tasks",
+                "POST",
+                f"{API}/crm/v4/associations/tasks/contacts/batch/read",
+                j(f"{{ inputs: {ids}.map(id => ({{ id }})) }}"),
+                never_error=True,
+            ),
+            [1760, 100],
+        ),
+        (
+            hubspot(
+                "Read contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/read",
+                j(
+                    '{ properties: ["email", "createdate", "minutes_to_first_touch"], inputs: [...new Set(((($("Contacts of tasks").first().json.body || {}).results) || [])'
+                    ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].map(id => ({ id })) }"
+                ),
+                never_error=True,
+            ),
+            [1980, 100],
+        ),
+        (code("Plan", sla_code()), [2200, 200]),
+        (
+            if_true(
+                "Task updates?", '={{ $("Plan").first().json.task_updates.length > 0 }}'
+            ),
+            [2420, 200],
+        ),
+        (
+            hubspot(
+                "Update tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/update",
+                j('{ inputs: $("Plan").first().json.task_updates }'),
+            ),
+            [2640, 100],
+        ),
+        (
+            if_true(
+                "Contact updates?",
+                '={{ $("Plan").first().json.contact_updates.length > 0 }}',
+            ),
+            [2860, 200],
+        ),
+        (
+            hubspot(
+                "Update contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/update",
+                j('{ inputs: $("Plan").first().json.contact_updates }'),
+            ),
+            [3080, 100],
+        ),
+        (code("Summary", WATCH_SUMMARY_JS), [3300, 200]),
+    ]
+    edges = [
+        ("Every hour", 0, "Run settings"),
+        ("Test run", 0, "Run settings"),
+        ("Run settings", 0, "Mode"),
+        ("Mode", 0, "Complete tasks"),
+        ("Mode", 1, "Collect tasks"),
+        ("Mode", 2, "Find open tasks"),
+        ("Complete tasks", 0, "Summary"),
+        ("Find open tasks", 0, "Find completed tasks"),
+        ("Find completed tasks", 0, "Collect tasks"),
+        ("Collect tasks", 0, "Any tasks?"),
+        ("Any tasks?", 0, "Read tasks"),
+        ("Any tasks?", 1, "Plan"),
+        ("Read tasks", 0, "Contacts of tasks"),
+        ("Contacts of tasks", 0, "Read contacts"),
+        ("Read contacts", 0, "Plan"),
+        ("Plan", 0, "Task updates?"),
+        ("Task updates?", 0, "Update tasks"),
+        ("Task updates?", 1, "Contact updates?"),
+        ("Update tasks", 0, "Contact updates?"),
+        ("Contact updates?", 0, "Update contacts"),
+        ("Contact updates?", 1, "Summary"),
+        ("Update contacts", 0, "Summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- feature 6: rep accept / reject ----------
+# POST /webhook/inbound-rep-decision { email | contact_id, decision, reason, note, dry_run }. Reads by id (not search),
+# so a resend seconds later sees the first write. Writes deals and tasks first and the contact last: the contact's
+# rep_decision is what makes a resend a no-op, so it is written only after everything else landed.
+DECIDE = '$("Decide").first().json'
+DECISION_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "company",
+    "routed_to",
+    "hs_lead_status",
+    "lifecyclestage",
+    "hubspot_owner_id",
+    "rep_decision",
+    "accepted_at",
+    "rejected_at",
+    "rejection_reason",
+    "recycle_date",
+    "decision_queue",
+    "decision_note",
+    "minutes_to_first_touch",
+]
+DEAL_PROPS = [
+    "dealname",
+    "dealstage",
+    "pipeline",
+    "amount",
+    "closedate",
+    "closed_lost_reason",
+]
+DECISION_TASK_PROPS = [
+    "hs_task_subject",
+    "hs_task_status",
+    "hs_task_priority",
+    "hs_task_body",
+    "hs_timestamp",
+    "hs_task_completion_date",
+]
+
+CHECK_DECISION_JS = """
+return [{ json: validate($('Rep decision').first().json.body || {}) }];
+"""
+
+DECISION_RESPONSE_JS = """
+const d = $('Decide').first().json;
+const ran = (n) => $(n).isExecuted;
+return [{ json: { ...d, written: {
+  contact: ran('Update contact'),
+  deals_closed: ran('Close deals') ? d.deal_updates.map((x) => x.id) : [],
+  tasks_completed: ran('Complete tasks') ? d.task_updates.map((x) => x.id) : [],
+  task_created: ran('Create SDR task') ? $('Create SDR task').first().json.id : null,
+} } }];
+"""
+
+
+def assoc_inputs(kind: str) -> str:
+    return (
+        f'((($("Read contact").first().json.body || {{}}).associations || {{}}).{kind} || {{ results: [] }})'
+        ".results.map(a => ({ id: String(a.id) }))"
+    )
+
+
+def decision_nodes() -> tuple[list[dict], list]:
+    contact_url = (
+        "={{ 'https://api.hubapi.com/crm/v3/objects/contacts/' + encodeURIComponent($json.contact_id || $json.email)"
+        " + '?' + ($json.contact_id ? '' : 'idProperty=email&')"
+        f" + 'properties={','.join(DECISION_CONTACT_PROPS)}&associations=deals,tasks' }}}}"
+    )
+    nodes = [
+        (
+            {
+                "name": "Rep decision",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "inbound-rep-decision",
+                    "responseMode": "responseNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        *key_nodes(60, 300),
+        (
+            code(
+                "Check decision",
+                decision_code().split("\n// ---- n8n glue")[0] + CHECK_DECISION_JS,
+            ),
+            [220, 300],
+        ),
+        (if_true("Valid?", "={{ $json.ok }}"), [440, 300]),
+        (
+            respond("Respond 400", j("{ status: 400, errors: $json.errors }"), 400),
+            [660, 500],
+        ),
+        (hubspot("Read contact", "GET", contact_url, never_error=True), [660, 200]),
+        (
+            hubspot(
+                "Read deals",
+                "POST",
+                f"{API}/crm/v3/objects/deals/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(DEAL_PROPS)}, inputs: {assoc_inputs('deals')} }}"
+                ),
+                never_error=True,
+            ),
+            [880, 200],
+        ),
+        (
+            hubspot(
+                "Read tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(DECISION_TASK_PROPS)}, inputs: {assoc_inputs('tasks')} }}"
+                ),
+                never_error=True,
+            ),
+            [1100, 200],
+        ),
+        (code("Decide", decision_code()), [1320, 200]),
+        (if_true("Write?", "={{ $json.write }}"), [1540, 200]),
+        (respond("Respond", j("$json"), "={{ $json.status }}"), [1760, 420]),
+        (
+            if_true("Deal updates?", f"={{{{ {DECIDE}.deal_updates.length > 0 }}}}"),
+            [1760, 100],
+        ),
+        (
+            hubspot(
+                "Close deals",
+                "POST",
+                f"{API}/crm/v3/objects/deals/batch/update",
+                j(f"{{ inputs: {DECIDE}.deal_updates }}"),
+            ),
+            [1980, 0],
+        ),
+        (
+            if_true("Task updates?", f"={{{{ {DECIDE}.task_updates.length > 0 }}}}"),
+            [2200, 100],
+        ),
+        (
+            hubspot(
+                "Complete tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/update",
+                j(f"{{ inputs: {DECIDE}.task_updates }}"),
+            ),
+            [2420, 0],
+        ),
+        (
+            if_true("New SDR task?", f"={{{{ Boolean({DECIDE}.new_task) }}}}"),
+            [2640, 100],
+        ),
+        (
+            hubspot(
+                "Create SDR task",
+                "POST",
+                f"{API}/crm/v3/objects/tasks",
+                j(
+                    f'{{ properties: {DECIDE}.new_task, associations: [{{ to: {{ id: {DECIDE}.contact_id }}, types: [{{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }}] }}] }}'
+                ),
+            ),
+            [2860, 0],
+        ),
+        (
+            hubspot(
+                "Update contact",
+                "PATCH",
+                f"={API}/crm/v3/objects/contacts/{{{{ {DECIDE}.contact_id }}}}",
+                j(f"{{ properties: {DECIDE}.contact_update.properties }}"),
+            ),
+            [3080, 100],
+        ),
+        (code("Build response", DECISION_RESPONSE_JS), [3300, 100]),
+        (respond("Respond decided", j("$json")), [3520, 100]),
+    ]
+    edges = [
+        ("Rep decision", 0, "Check key"),
+        ("Check key", 0, "Key ok?"),
+        ("Key ok?", 0, "Check decision"),
+        ("Key ok?", 1, "Respond 401"),
+        ("Check decision", 0, "Valid?"),
+        ("Valid?", 0, "Read contact"),
+        ("Valid?", 1, "Respond 400"),
+        ("Read contact", 0, "Read deals"),
+        ("Read deals", 0, "Read tasks"),
+        ("Read tasks", 0, "Decide"),
+        ("Decide", 0, "Write?"),
+        ("Write?", 0, "Deal updates?"),
+        ("Write?", 1, "Respond"),
+        ("Deal updates?", 0, "Close deals"),
+        ("Deal updates?", 1, "Task updates?"),
+        ("Close deals", 0, "Task updates?"),
+        ("Task updates?", 0, "Complete tasks"),
+        ("Task updates?", 1, "New SDR task?"),
+        ("Complete tasks", 0, "New SDR task?"),
+        ("New SDR task?", 0, "Create SDR task"),
+        ("New SDR task?", 1, "Update contact"),
+        ("Create SDR task", 0, "Update contact"),
+        ("Update contact", 0, "Build response"),
+        ("Build response", 0, "Respond decided"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- feature 7: nightly data hygiene ----------
+# Nightly schedule (left OFF) + a test webhook run only as a manual execution while the workflow is inactive.
+# Test body: {} cleans now, { dry_run: true } plans without writing, { seed: { duplicates, contacts } } plants test mess.
+HRUN = '$("Run settings").first().json'
+HIDS = '$("Collect ids").first().json'
+HPLAN = '$("Plan").first().json'
+HYGIENE_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "company",
+    "jobtitle",
+    "country",
+    "routed_to",
+    "lead_score",
+    "routing_reason",
+    "last_submission_id",
+    "first_touch_source",
+    "last_touch_source",
+    "hubspot_owner_id",
+    "hs_lead_status",
+    "lifecyclestage",
+    "title_seniority",
+    "title_function",
+    "rep_decision",
+    "rejection_reason",
+    "decision_queue",
+    "decision_note",
+    "recycle_date",
+    "recycled_at",
+]
+HYGIENE_COMPANY_PROPS = [
+    "domain",
+    "name",
+    "numberofemployees",
+    "country",
+    "account_queue",
+    "hubspot_owner_id",
+    "createdate",
+]
+
+HYGIENE_SETTINGS_JS = """
+const body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};
+return [{ json: runSettings(body, Date.now()) }];
+"""
+
+# Scope (fixed 24 Nov after the first live run): the job looks only at companies linked to routed contacts, plus any company that
+# shares one of their domains (the duplicates). It never scans the whole portal: this test portal also holds real companies.
+LINKED_IDS_JS = """
+const contact_ids = ($('Find contacts').first().json.results || []).map((r) => String(r.id));
+const linked = (node) => {
+  if (!contact_ids.length) return [];
+  const r = $(node).first().json;
+  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`${node}: HubSpot answered ${r.statusCode}`);
+  return ((r.body || {}).results || []).flatMap((x) => (x.to || []).map((t) => String(t.toObjectId)));
+};
+const task_ids = [...new Set(linked('Tasks of contacts'))];
+const linked_company_ids = [...new Set(linked('Companies of contacts'))];
+return [{ json: { contact_ids, task_ids: task_ids.slice(0, 100), linked_company_ids: linked_company_ids.slice(0, 100),
+  truncated_tasks: task_ids.length > 100, truncated_linked: linked_company_ids.length > 100 } }];
+"""
+
+COLLECT_IDS_JS = """
+const linked = $('Linked ids').first().json;
+const read = (node, asked) => {
+  if (!asked) return {};
+  const r = $(node).first().json;
+  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`${node}: HubSpot answered ${r.statusCode}`);
+  return r.body || {};
+};
+const domains = [...new Set((read('Linked companies', linked.linked_company_ids.length).results || []).map((c) => String(c.properties?.domain || '').trim().toLowerCase()).filter(Boolean))];
+const same = read('Same-domain companies', domains.length);
+// the companies the contacts link to, plus every other company with one of their domains (a copy may not be linked to anyone)
+const company_ids = [...new Set([...linked.linked_company_ids, ...(same.results || []).map((r) => String(r.id))])];
+return [{ json: {
+  contact_ids: linked.contact_ids, task_ids: linked.task_ids, domains, company_ids: company_ids.slice(0, 100),
+  truncated: { contacts: Number($('Find contacts').first().json.total || 0) > 100, tasks: linked.truncated_tasks, companies: linked.truncated_linked || company_ids.length > 100 || Number(same.total || 0) > 100 },
+} }];
+"""
+
+SEED_SUMMARY_JS = """
+const made = $('Seed companies').isExecuted ? ($('Seed companies').first().json.results || []).map((c) => ({ id: String(c.id), domain: c.properties?.domain || null })) : [];
+const set = $('Seed contacts').isExecuted ? ($('Seed contacts').first().json.results || []).map((c) => String(c.id)) : [];
+return [{ json: { mode: 'seed', summary: `Data hygiene test seed: ${made.length} duplicate companies made, ${set.length} contacts set`, seeded_companies: made, seeded_contacts: set } }];
+"""
+
+HYGIENE_SUMMARY_JS = """
+const p = $('Plan').first().json;
+const ran = (n) => $(n).isExecuted;
+if (ran('Archive copies')) {
+  const a = $('Archive copies').first().json;
+  if (a.statusCode !== 204 && a.statusCode !== 200) throw new Error(`Archive copies: HubSpot answered ${a.statusCode}`);
+}
+return [{ json: { ...p, wrote: {
+  companies_updated: ran('Update companies') ? p.company_updates.map((x) => x.id) : [],
+  contacts_linked: ran('Link contacts') ? p.association_inputs.contacts.length : 0,
+  deals_linked: ran('Link deals') ? p.association_inputs.deals.length : 0,
+  archived: ran('Archive copies') ? p.archive_company_ids : [],
+  tasks_created: ran('Create recycle tasks') ? ($('Create recycle tasks').first().json.results || []).map((t) => String(t.id)) : [],
+  contacts_updated: ran('Update contacts') ? p.contact_updates.map((x) => x.id) : [],
+} } }];
+"""
+
+
+def hygiene_nodes() -> tuple[list[dict], list]:
+    contacts_found = '($("Find contacts").first().json.results || []).map(r => ({ id: String(r.id) }))'
+    ids_of = lambda k: f"{HIDS}.{k}.map(id => ({{ id }}))"  # noqa: E731
+    wants = lambda k: f"={{{{ {HPLAN}.write && {HPLAN}.{k}.length > 0 }}}}"  # noqa: E731
+    nodes = [
+        (
+            {
+                "name": "Every night",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "parameters": {
+                    "rule": {
+                        "interval": [
+                            {"field": "days", "daysInterval": 1, "triggerAtHour": 2}
+                        ]
+                    }
+                },
+            },
+            [0, 100],
+        ),
+        (
+            {
+                "name": "Test run",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "inbound-hygiene-test",
+                    "responseMode": "lastNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        (
+            code(
+                "Run settings",
+                hygiene_code().split("\n// ---- n8n glue")[0] + HYGIENE_SETTINGS_JS,
+            ),
+            [220, 200],
+        ),
+        (switch("Mode", f"={{{{ {HRUN}.mode }}}}", ["seed"], "clean"), [440, 200]),
+        # test path: plant the mess HubSpot's auto-create and CSV imports make, on demo records only
+        (
+            if_true("Seed companies?", f"={{{{ {HRUN}.seed.companies.length > 0 }}}}"),
+            [660, -200],
+        ),
+        (
+            hubspot(
+                "Seed companies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/batch/create",
+                j(f"{{ inputs: {HRUN}.seed.companies }}"),
+            ),
+            [880, -300],
+        ),
+        (
+            if_true("Seed contacts?", f"={{{{ {HRUN}.seed.contacts.length > 0 }}}}"),
+            [1100, -200],
+        ),
+        (
+            hubspot(
+                "Seed contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/update",
+                j(f"{{ inputs: {HRUN}.seed.contacts }}"),
+            ),
+            [1320, -300],
+        ),
+        (code("Seed summary", SEED_SUMMARY_JS), [1540, -200]),
+        # clean path: find, then re-read everything by id (HubSpot search lags a few seconds behind writes; reads by id do not)
+        (
+            hubspot(
+                "Find contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/search",
+                j(
+                    '{ filterGroups: [{ filters: [{ propertyName: "last_submission_id", operator: "HAS_PROPERTY" }] }],'
+                    ' properties: ["email"], sorts: [{ propertyName: "createdate", direction: "ASCENDING" }], limit: 100 }'
+                ),
+            ),
+            [660, 400],
+        ),
+        (
+            hubspot(
+                "Read contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(HYGIENE_CONTACT_PROPS)}, inputs: {contacts_found} }}"
+                ),
+                never_error=True,
+            ),
+            [880, 400],
+        ),
+        (
+            hubspot(
+                "Companies of contacts",
+                "POST",
+                f"{API}/crm/v4/associations/contacts/companies/batch/read",
+                j(f"{{ inputs: {contacts_found} }}"),
+                never_error=True,
+            ),
+            [1100, 400],
+        ),
+        (
+            hubspot(
+                "Tasks of contacts",
+                "POST",
+                f"{API}/crm/v4/associations/contacts/tasks/batch/read",
+                j(f"{{ inputs: {contacts_found} }}"),
+                never_error=True,
+            ),
+            [1320, 400],
+        ),
+        (code("Linked ids", LINKED_IDS_JS), [1540, 400]),
+        (
+            hubspot(
+                "Linked companies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/batch/read",
+                j(
+                    '{ properties: ["domain"], inputs: $("Linked ids").first().json.linked_company_ids.map(id => ({ id })) }'
+                ),
+                never_error=True,
+            ),
+            [1650, 600],
+        ),
+        (
+            hubspot(
+                "Same-domain companies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/search",
+                j(
+                    '{ filterGroups: [{ filters: [{ propertyName: "domain", operator: "IN", values: [...new Set((($("Linked companies").first().json.body || {}).results || [])'
+                    '.map(c => String((c.properties || {}).domain || "").trim().toLowerCase()).filter(Boolean))] }] }],'
+                    ' properties: ["domain"], sorts: [{ propertyName: "createdate", direction: "ASCENDING" }], limit: 100 }'
+                ),
+                never_error=True,
+            ),
+            [1760, 600],
+        ),
+        (code("Collect ids", COLLECT_IDS_JS), [1870, 400]),
+        (
+            hubspot(
+                "Read tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f'{{ properties: ["hs_task_subject", "hs_task_status", "hs_timestamp"], inputs: {ids_of("task_ids")} }}'
+                ),
+                never_error=True,
+            ),
+            [1980, 400],
+        ),
+        (
+            hubspot(
+                "Read companies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(HYGIENE_COMPANY_PROPS)}, inputs: {ids_of('company_ids')} }}"
+                ),
+                never_error=True,
+            ),
+            [2200, 400],
+        ),
+        (
+            hubspot(
+                "Contacts of companies",
+                "POST",
+                f"{API}/crm/v4/associations/companies/contacts/batch/read",
+                j(f"{{ inputs: {ids_of('company_ids')} }}"),
+                never_error=True,
+            ),
+            [2420, 400],
+        ),
+        (
+            hubspot(
+                "Deals of companies",
+                "POST",
+                f"{API}/crm/v4/associations/companies/deals/batch/read",
+                j(f"{{ inputs: {ids_of('company_ids')} }}"),
+                never_error=True,
+            ),
+            [2640, 400],
+        ),
+        (code("Plan", hygiene_code()), [2860, 400]),
+        # writes: fill the kept company, move links to it, archive the copies last (a failure leaves the copy in place);
+        # recycle tasks before the contact (the contact's routed_to = sdr is what makes the next run skip it)
+        (if_true("Company updates?", wants("company_updates")), [3080, 400]),
+        (
+            hubspot(
+                "Update companies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/batch/update",
+                j(f"{{ inputs: {HPLAN}.company_updates }}"),
+            ),
+            [3300, 300],
+        ),
+        (if_true("Link contacts?", wants("association_inputs.contacts")), [3520, 400]),
+        (
+            hubspot(
+                "Link contacts",
+                "POST",
+                f"{API}/crm/v4/associations/companies/contacts/batch/associate/default",
+                j(f"{{ inputs: {HPLAN}.association_inputs.contacts }}"),
+            ),
+            [3740, 300],
+        ),
+        (if_true("Link deals?", wants("association_inputs.deals")), [3960, 400]),
+        (
+            hubspot(
+                "Link deals",
+                "POST",
+                f"{API}/crm/v4/associations/companies/deals/batch/associate/default",
+                j(f"{{ inputs: {HPLAN}.association_inputs.deals }}"),
+            ),
+            [4180, 300],
+        ),
+        (if_true("Archive copies?", wants("archive_company_ids")), [4400, 400]),
+        (
+            hubspot(
+                "Archive copies",
+                "POST",
+                f"{API}/crm/v3/objects/companies/batch/archive",
+                j(f"{{ inputs: {HPLAN}.archive_company_ids.map(id => ({{ id }})) }}"),
+                never_error=True,
+            ),
+            [4620, 300],
+        ),
+        (if_true("Recycle tasks?", wants("new_tasks")), [4840, 400]),
+        (
+            hubspot(
+                "Create recycle tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/create",
+                j(
+                    f"{{ inputs: {HPLAN}.new_tasks.map(t => ({{ properties: t.properties,"
+                    ' associations: [{ to: { id: t.contact_id }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }] }] })) }'
+                ),
+            ),
+            [5060, 300],
+        ),
+        (if_true("Contact updates?", wants("contact_updates")), [5280, 400]),
+        (
+            hubspot(
+                "Update contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/update",
+                j(f"{{ inputs: {HPLAN}.contact_updates }}"),
+            ),
+            [5500, 300],
+        ),
+        (code("Summary", HYGIENE_SUMMARY_JS), [5720, 400]),
+    ]
+    edges = [
+        ("Every night", 0, "Run settings"),
+        ("Test run", 0, "Run settings"),
+        ("Run settings", 0, "Mode"),
+        ("Mode", 0, "Seed companies?"),
+        ("Mode", 1, "Find contacts"),
+        ("Seed companies?", 0, "Seed companies"),
+        ("Seed companies?", 1, "Seed contacts?"),
+        ("Seed companies", 0, "Seed contacts?"),
+        ("Seed contacts?", 0, "Seed contacts"),
+        ("Seed contacts?", 1, "Seed summary"),
+        ("Seed contacts", 0, "Seed summary"),
+    ]
+    chain = [
+        "Find contacts",
+        "Read contacts",
+        "Companies of contacts",
+        "Tasks of contacts",
+        "Linked ids",
+        "Linked companies",
+        "Same-domain companies",
+        "Collect ids",
+        "Read tasks",
+        "Read companies",
+        "Contacts of companies",
+        "Deals of companies",
+        "Plan",
+    ]
+    edges += [(a, 0, b) for a, b in zip(chain, chain[1:])]
+    writes = [
+        ("Company updates?", "Update companies"),
+        ("Link contacts?", "Link contacts"),
+        ("Link deals?", "Link deals"),
+        ("Archive copies?", "Archive copies"),
+        ("Recycle tasks?", "Create recycle tasks"),
+        ("Contact updates?", "Update contacts"),
+    ]
+    edges.append(("Plan", 0, writes[0][0]))
+    for i, (gate, node) in enumerate(writes):
+        after = writes[i + 1][0] if i + 1 < len(writes) else "Summary"
+        edges += [(gate, 0, node), (gate, 1, after), (node, 0, after)]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- feature 8: weekly funnel report ----------
+# Weekly schedule (left OFF) + a test webhook run only as a manual execution while the workflow is inactive.
+# Test body: {} reports now, { now, since, plant } moves the clock / window or injects a fake record (never written),
+# { close_deals: [{ deal_id, stage, reason }] } is the test path that moves demo deals to closed won / lost.
+# The report path reads only: one search (demo contacts, by filter), then batch reads by id. It never writes.
+FRUN = '$("Run settings").first().json'
+# demo contacts only, by search filter: example.com emails that the routing touched, created inside the window
+FUNNEL_FILTERS = (
+    '[{ filters: [{ propertyName: "email", operator: "CONTAINS_TOKEN", value: "*example.com" },'
+    ' { propertyName: "last_submission_id", operator: "HAS_PROPERTY" },'
+    f' {{ propertyName: "createdate", operator: "GTE", value: String({FRUN}.since) }}] }}]'
+)
+
+FUNNEL_SETTINGS_JS = """
+const body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};
+return [{ json: runSettings(body, Date.now()) }];
+"""
+
+PAGES_JS = """
+return pages($('Count contacts').first().json.total).map((p) => ({ json: p }));
+"""
+
+CONTACT_IDS_JS = """
+const total = Number($('Count contacts').first().json.total || 0);
+const ids = [];
+for (const it of $('Find contacts').all()) {
+  const r = it.json;
+  if (r.statusCode !== 200) throw new Error(`Find contacts: HubSpot answered ${r.statusCode}`);
+  for (const x of (r.body || {}).results || []) ids.push(String(x.id));
+}
+return [{ json: { ids: [...new Set(ids)], total, truncated: total > FUNNEL.maxPages * 100 } }];
+"""
+
+PLAN_READS_JS = """
+const ids = $('Contact ids').first().json.ids;
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const U = FUNNEL.readUrls;
+return chunk(ids, 100).flatMap((part) => {
+  const inputs = part.map((id) => ({ id }));
+  return [
+    { kind: 'contacts', url: U.contacts, body: { properties: FUNNEL.contactProps, inputs } },
+    { kind: 'contact_deals', url: U.contact_deals, body: { inputs } },
+    { kind: 'contact_tasks', url: U.contact_tasks, body: { inputs } },
+  ];
+}).map((x) => ({ json: x }));
+"""
+
+LINK_IDS_JS = """
+const plans = $('Plan reads').all().map((i) => i.json);
+const deal_ids = new Set();
+const task_ids = new Set();
+$('Read links').all().forEach((it, i) => {
+  const r = it.json;
+  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`Read links (${plans[i].kind}): HubSpot answered ${r.statusCode}`);
+  if (plans[i].kind === 'contacts') return;
+  const into = plans[i].kind === 'contact_deals' ? deal_ids : task_ids;
+  for (const x of (r.body || {}).results || []) for (const t of x.to || []) into.add(String(t.toObjectId));
+});
+return [{ json: { deal_ids: [...deal_ids], task_ids: [...task_ids] } }];
+"""
+
+PLAN_RECORD_READS_JS = """
+const l = $('Link ids').first().json;
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const U = FUNNEL.readUrls;
+return [
+  ...chunk(l.deal_ids, 100).map((p) => ({ kind: 'deals', url: U.deals, body: { properties: FUNNEL.dealProps, inputs: p.map((id) => ({ id })) } })),
+  ...chunk(l.task_ids, 100).map((p) => ({ kind: 'tasks', url: U.tasks, body: { properties: FUNNEL.taskProps, inputs: p.map((id) => ({ id })) } })),
+].map((x) => ({ json: x }));
+"""
+
+PLAN_MOVES_JS = """
+const run = $('Run settings').first().json;
+const body = (node) => {
+  const r = $(node).first().json;
+  return r.statusCode === 200 || r.statusCode === 207 ? r.body || {} : null;
+};
+const dc = body('Deal contacts');
+if (!dc) throw new Error('Deal contacts: HubSpot read failed');
+const dealContacts = Object.fromEntries((dc.results || []).map((r) => [String(r.from?.id), (r.to || []).map((t) => String(t.toObjectId))]));
+const asked = Object.values(dealContacts).flat();
+const ce = asked.length ? body('Deal contact emails') : { results: [] };
+if (!ce) throw new Error('Deal contact emails: HubSpot read failed');
+const contactEmails = Object.fromEntries((ce.results || []).map((c) => [String(c.id), c.properties?.email || '']));
+const rd = body('Read deals to move');
+if (!rd) throw new Error('Read deals to move: HubSpot read failed');
+const m = dealMoves(run.close_deals, { deals: rd.results || [], dealContacts, contactEmails, now: run.now });
+return [{ json: { mode: 'close_deals', ...m } }];
+"""
+
+MOVES_SUMMARY_JS = """
+const m = $('Plan moves').first().json;
+const moved = $('Move deals').isExecuted ? ($('Move deals').first().json.results || []).map((d) => ({ id: String(d.id), dealstage: d.properties?.dealstage })) : [];
+return [{ json: { ...m, moved, summary: `Funnel test path: ${moved.length} demo deals moved, ${m.skipped.length} already there, ${m.refused.length} refused` } }];
+"""
+
+
+def funnel_nodes() -> tuple[list[dict], list]:
+    pure = funnel_code().split("\n// ---- n8n glue")[0]
+    search = lambda limit, after: j(  # noqa: E731
+        f'{{ filterGroups: {FUNNEL_FILTERS}, properties: ["email"],'
+        f' sorts: [{{ propertyName: "createdate", direction: "ASCENDING" }}], limit: {limit}{after} }}'
+    )
+    deal_inputs = f"{FRUN}.close_deals.map(d => ({{ id: d.deal_id }}))"
+    nodes = [
+        (
+            {
+                "name": "Every week",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "parameters": {
+                    "rule": {
+                        "interval": [
+                            {
+                                "field": "weeks",
+                                "weeksInterval": 1,
+                                "triggerAtDay": [1],
+                                "triggerAtHour": 7,
+                            }
+                        ]
+                    }
+                },
+            },
+            [0, 100],
+        ),
+        (
+            {
+                "name": "Test run",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "inbound-funnel-report-test",
+                    "responseMode": "lastNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        (code("Run settings", pure + FUNNEL_SETTINGS_JS), [220, 200]),
+        (
+            switch("Mode", f"={{{{ {FRUN}.mode }}}}", ["close_deals"], "report"),
+            [440, 200],
+        ),
+        # report path: reads only
+        (
+            hubspot(
+                "Count contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/search",
+                search(1, ""),
+            ),
+            [660, 400],
+        ),
+        (code("Pages", pure + PAGES_JS), [880, 400]),
+        (
+            hubspot(
+                "Find contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/search",
+                search(100, ", after: $json.after"),
+                never_error=True,
+                pace_ms=300,
+            ),
+            [1100, 400],
+        ),
+        (code("Contact ids", pure + CONTACT_IDS_JS), [1320, 400]),
+        (if_true("Any contacts?", "={{ $json.ids.length > 0 }}"), [1540, 400]),
+        (code("Plan reads", pure + PLAN_READS_JS), [1760, 300]),
+        (
+            hubspot(
+                "Read links",
+                "POST",
+                "={{ $json.url }}",
+                j("$json.body"),
+                never_error=True,
+                pace_ms=150,
+            ),
+            [1980, 300],
+        ),
+        (code("Link ids", LINK_IDS_JS), [2200, 300]),
+        (
+            if_true(
+                "Any deals or tasks?",
+                "={{ $json.deal_ids.length + $json.task_ids.length > 0 }}",
+            ),
+            [2420, 300],
+        ),
+        (code("Plan record reads", pure + PLAN_RECORD_READS_JS), [2640, 200]),
+        (
+            hubspot(
+                "Read records",
+                "POST",
+                "={{ $json.url }}",
+                j("$json.body"),
+                never_error=True,
+                pace_ms=150,
+            ),
+            [2860, 200],
+        ),
+        (code("Report", funnel_code()), [3080, 400]),
+        # test path: move demo deals to closed won / lost (guarded in dealMoves: every contact on the deal is example.com)
+        (
+            hubspot(
+                "Deal contacts",
+                "POST",
+                f"{API}/crm/v4/associations/deals/contacts/batch/read",
+                j(f"{{ inputs: {deal_inputs} }}"),
+                never_error=True,
+            ),
+            [660, -100],
+        ),
+        (
+            hubspot(
+                "Read deals to move",
+                "POST",
+                f"{API}/crm/v3/objects/deals/batch/read",
+                j(
+                    f'{{ properties: ["dealstage", "dealname"], inputs: {deal_inputs} }}'
+                ),
+                never_error=True,
+            ),
+            [880, -100],
+        ),
+        (
+            hubspot(
+                "Deal contact emails",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/read",
+                j(
+                    '{ properties: ["email"], inputs: [...new Set(((($("Deal contacts").first().json.body || {}).results) || [])'
+                    ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].map(id => ({ id })) }"
+                ),
+                never_error=True,
+            ),
+            [1100, -100],
+        ),
+        (code("Plan moves", pure + PLAN_MOVES_JS), [1320, -100]),
+        (if_true("Any moves?", "={{ $json.updates.length > 0 }}"), [1540, -100]),
+        (
+            hubspot(
+                "Move deals",
+                "POST",
+                f"{API}/crm/v3/objects/deals/batch/update",
+                j('{ inputs: $("Plan moves").first().json.updates }'),
+            ),
+            [1760, -200],
+        ),
+        (code("Moves summary", MOVES_SUMMARY_JS), [1980, -100]),
+    ]
+    edges = [
+        ("Every week", 0, "Run settings"),
+        ("Test run", 0, "Run settings"),
+        ("Run settings", 0, "Mode"),
+        ("Mode", 0, "Deal contacts"),
+        ("Mode", 1, "Count contacts"),
+        ("Count contacts", 0, "Pages"),
+        ("Pages", 0, "Find contacts"),
+        ("Find contacts", 0, "Contact ids"),
+        ("Contact ids", 0, "Any contacts?"),
+        ("Any contacts?", 0, "Plan reads"),
+        ("Any contacts?", 1, "Report"),
+        ("Plan reads", 0, "Read links"),
+        ("Read links", 0, "Link ids"),
+        ("Link ids", 0, "Any deals or tasks?"),
+        ("Any deals or tasks?", 0, "Plan record reads"),
+        ("Any deals or tasks?", 1, "Report"),
+        ("Plan record reads", 0, "Read records"),
+        ("Read records", 0, "Report"),
+        ("Deal contacts", 0, "Read deals to move"),
+        ("Read deals to move", 0, "Deal contact emails"),
+        ("Deal contact emails", 0, "Plan moves"),
+        ("Plan moves", 0, "Any moves?"),
+        ("Any moves?", 0, "Move deals"),
+        ("Any moves?", 1, "Moves summary"),
+        ("Move deals", 0, "Moves summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+def connections(edges: list[tuple[str, int, str]]) -> dict:
+    out: dict = {}
+    for src, idx, dst in edges:
+        outs = out.setdefault(src, {"main": []})["main"]
+        while len(outs) <= idx:
+            outs.append([])
+        outs[idx].append({"node": dst, "type": "main", "index": 0})
+    return out
+
+
+EXPORT_NODE_KEYS = (
+    "name",
+    "type",
+    "typeVersion",
+    "position",
+    "parameters",
+    "credentials",
+)
+
+
+def export_copy(back: dict, secret_hash: str) -> str:
+    """The workflow as committed: no node ids, webhook ids or real credential, and a placeholder for the key hash."""
+    real = cred()["hubspotAppToken"]
+    nodes = []
+    for n in back["nodes"]:
+        m = {k: n[k] for k in EXPORT_NODE_KEYS if k in n}
+        if "credentials" in m:
+            m["credentials"] = CRED_PLACEHOLDER
+        nodes.append(m)
+    exported = json.dumps(
+        {
+            "name": back["name"],
+            "nodes": nodes,
+            "connections": back["connections"],
+            "settings": back["settings"],
+        },
+        indent=1,
+        ensure_ascii=False,
+    ).replace(secret_hash, KEY_PLACEHOLDER)
+    assert secret_hash not in exported
+    assert real["id"] not in exported and real["name"] not in exported, (
+        "the real credential would be exported"
+    )
+    assert '"webhookId"' not in exported
+    return exported
+
+
+def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
+    wf_id = workflow_id(kind)
+    secret_hash = key_hash()
+    for n in nodes:
+        if n["name"] == "Check key":
+            n["parameters"]["jsCode"] = n["parameters"]["jsCode"].replace(
+                KEY_PLACEHOLDER, secret_hash
+            )
+    live = call("GET", f"/workflows/{wf_id}")
+    old = {n["name"]: n for n in live["nodes"]}
+    for n in nodes:  # keep node ids (and the webhook's id, so its URL stays the same)
+        prev = old.get(n["name"], {})
+        n["id"] = prev.get("id") or str(uuid.uuid4())
+        if "webhookId" in prev:
+            n["webhookId"] = prev["webhookId"]
+    names = {n["name"] for n in nodes}
+    assert all(s in names and d in names for s, _, d in edges), "edge to a missing node"
+    body = {
+        "name": live["name"],
+        "nodes": nodes,
+        "connections": connections(edges),
+        "settings": SETTINGS,
+    }
+    call("PUT", f"/workflows/{wf_id}", body)
+    back = call("GET", f"/workflows/{wf_id}")
+    if (
+        kind == "DECISION_ID"
+    ):  # webhook only: active is safe because nothing runs it on a clock
+        assert not any("scheduleTrigger" in n["type"] for n in back["nodes"]), (
+            "the rep decision workflow must not have a schedule"
+        )
+        if not back["active"]:
+            call("POST", f"/workflows/{wf_id}/activate")
+            back = call("GET", f"/workflows/{wf_id}")
+        assert back["active"] is True, (
+            "rep decision workflow is not active: its webhook will not listen"
+        )
+    if (
+        kind == "WATCHDOG_ID"
+    ):  # the schedule is the owner's call: never leave this file having switched it on
+        assert back["active"] is False, (
+            "SLA watchdog is active: its hourly schedule would run"
+        )
+    if kind == "FUNNEL_ID":  # and for the weekly funnel report schedule
+        assert back["active"] is False, (
+            "funnel report workflow is active: its weekly schedule would run"
+        )
+    if kind == "HYGIENE_ID":  # same for the nightly hygiene schedule
+        assert back["active"] is False, (
+            "data hygiene workflow is active: its nightly schedule would run"
+        )
+    for n in nodes:
+        got = next(b for b in back["nodes"] if b["name"] == n["name"])
+        assert got["parameters"].get("jsCode") == n["parameters"].get("jsCode"), (
+            f"live code differs in {n['name']}"
+        )
+    (HERE / export).write_text(export_copy(back, secret_hash), encoding="utf-8")
+    print(
+        f"{back['name']}: {len(back['nodes'])} nodes pushed, live code matches, exported {export}"
+    )
+
+
+def create(name: str, nodes: list[dict], edges: list, var: str) -> str:
+    """First deploy of a new workflow: created inactive. Add the printed id to .env, then move it to FOLDER."""
+    for n in nodes:
+        n["id"] = str(uuid.uuid4())
+        if n["type"] == "n8n-nodes-base.webhook":
+            n["webhookId"] = str(uuid.uuid4())
+    body = {
+        "name": name,
+        "nodes": nodes,
+        "connections": connections(edges),
+        "settings": SETTINGS,
+    }
+    made = call("POST", "/workflows", body)
+    assert made["active"] is False
+    print(f"created {name!r} (inactive): add {ID_KEYS[var]}={made['id']} to .env")
+    return made["id"]
+
+
+# (id variable, name used when this file creates it, node builder, exported copy), in deploy order
+WORKFLOWS = [
+    (
+        "SETUP_ID",
+        "Inbound lead routing: setup properties (run once)",
+        "setup_nodes",
+        "setup-workflow.json",
+    ),
+    (
+        "ROUTING_ID",
+        "Inbound lead routing (portfolio demo)",
+        "routing_nodes",
+        "workflow.json",
+    ),
+    (
+        "RESET_ID",
+        "Inbound routing: reset demo data (archive only)",
+        "reset_nodes",
+        "reset-workflow.json",
+    ),
+    ("WATCHDOG_ID", "Inbound CRM: SLA watchdog", "watchdog_nodes", "sla-workflow.json"),
+    (
+        "DECISION_ID",
+        "Inbound CRM: rep decision",
+        "decision_nodes",
+        "decision-workflow.json",
+    ),
+    (
+        "HYGIENE_ID",
+        "Inbound CRM: data hygiene",
+        "hygiene_nodes",
+        "hygiene-workflow.json",
+    ),
+    ("FUNNEL_ID", "Inbound CRM: funnel report", "funnel_nodes", "funnel-workflow.json"),
+]
+
+
+def main() -> None:
+    cred()  # stop before any write if the HubSpot credential is not set
+    missing = [w for w in WORKFLOWS if not workflow_id(w[0])]
+    if missing:  # first deploy: make each missing workflow (inactive), print its id, push nothing
+        for var, name, build, _ in missing:
+            create(name, *globals()[build](), var)
+        raise SystemExit(
+            "add the printed ids to .env, then run python3 deploy.py again to push and export"
+        )
+    for var, _, build, export in WORKFLOWS:
+        push(var, *globals()[build](), export)
+
+
+if __name__ == "__main__":
+    main()

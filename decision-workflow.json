@@ -1,0 +1,758 @@
+{
+ "name": "Inbound CRM: rep decision",
+ "nodes": [
+  {
+   "name": "Rep decision",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "inbound-rep-decision",
+    "responseMode": "responseNode",
+    "options": {}
+   }
+  },
+  {
+   "name": "Check key",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    60,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "language": "javaScript",
+    "jsCode": "// Shared-secret check for the two webhooks that listen (routing, rep decision): pure functions, no I/O.\n// The caller sends the key in an `x-demo-key` header; the workflow holds only its SHA-256 (deploy.py computes it from\n// INBOUND_DEMO_WEBHOOK_KEY in the repo .env and never writes the key or the hash to this repo). Missing or wrong key: 401.\n// SHA-256 is written out here because n8n's Code node can't require('crypto') on a default install.\n\nconst WEBHOOK_KEY = { header: \"x-demo-key\", minLength: 16 };\n\nfunction sha256Hex(text) {\n  const bytes = [...new TextEncoder().encode(String(text))];\n  const K = [];\n  const H = [];\n  const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;\n  for (let n = 2, found = 0; found < 64; n++) {\n    let prime = true;\n    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }\n    if (!prime) continue;\n    if (found < 8) H.push(frac(Math.pow(n, 1 / 2)));\n    K.push(frac(Math.pow(n, 1 / 3)));\n    found++;\n  }\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  for (let i = 7; i >= 0; i--) bytes.push(Math.floor(bitLen / Math.pow(2, i * 8)) & 0xff);\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n));\n  const w = new Array(64);\n  for (let off = 0; off < bytes.length; off += 64) {\n    for (let i = 0; i < 16; i++) w[i] = (bytes[off + 4 * i] << 24) | (bytes[off + 4 * i + 1] << 16) | (bytes[off + 4 * i + 2] << 8) | bytes[off + 4 * i + 3];\n    for (let i = 16; i < 64; i++) {\n      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);\n      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);\n      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let i = 0; i < 64; i++) {\n      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;\n      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      [h, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];\n    }\n    const add = [a, b, c, d, e, f, g, h];\n    for (let i = 0; i < 8; i++) H[i] = (H[i] + add[i]) >>> 0;\n  }\n  return H.map((x) => x.toString(16).padStart(8, \"0\")).join(\"\");\n}\n\n// headers: the webhook's request headers (n8n lowercases the names); expectedHash: the key's SHA-256 in hex\nfunction keyOk(headers, expectedHash) {\n  const v = headers?.[WEBHOOK_KEY.header];\n  if (typeof v !== \"string\" || v.length < WEBHOOK_KEY.minLength) return false;\n  if (!/^[0-9a-f]{64}$/.test(String(expectedHash))) return false; // a workflow deployed without a key lets nothing in\n  return sha256Hex(v) === expectedHash;\n}\n\nreturn { json: { key_ok: keyOk($json.headers, '__KEY_SHA256__'), body: $json.body } };\n"
+   }
+  },
+  {
+   "name": "Key ok?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    170,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.key_ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Respond 401",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    280,
+    560
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ status: 401, error: \"missing or wrong x-demo-key header\" }) }}",
+    "options": {
+     "responseCode": 401
+    }
+   }
+  },
+  {
+   "name": "Check decision",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    300
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Rep accept / reject (feature 6): pure functions, no I/O.\n// deploy.py pastes this file (plus decision_glue.js) into the rep decision workflow's \"Decide\" Code node, so the tests here test what runs in n8n.\n// Rules in plain words: RULES.md, \"Rep decisions\".\n\nconst DECISION = {\n  // queues where a person owns the lead (the routing workflow opens a first-touch task for each); same as route.js CONFIG.slaHours keys\n  repQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\"],\n  // reject reason -> where the lead goes. queue null = it stays where it is (duplicate: only the note changes)\n  reasons: {\n    not_the_buyer: { queue: \"sdr\", leadStatus: \"OPEN\", recycleDays: null, closeDeal: true },\n    no_budget: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 180, closeDeal: true },\n    bad_timing: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 90, closeDeal: true },\n    too_small: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 180, closeDeal: true },\n    duplicate: { queue: null, leadStatus: null, recycleDays: null, closeDeal: false },\n    spam_or_competitor: { queue: \"disqualified\", leadStatus: \"UNQUALIFIED\", recycleDays: null, closeDeal: true },\n  },\n  acceptStatus: \"IN_PROGRESS\",\n  acceptLifecycle: \"salesqualifiedlead\",\n  // same as route.js CONFIG.lifecycleOrder and CONFIG.slaHours.sdr (a test checks they agree)\n  lifecycleOrder: [\"subscriber\", \"lead\", \"marketingqualifiedlead\", \"salesqualifiedlead\", \"opportunity\", \"customer\", \"evangelist\", \"other\"],\n  sdrDueHours: 24,\n  closedStages: [\"closedwon\", \"closedlost\"],\n  noteMax: 1000,\n};\n\nfunction str(v) {\n  return typeof v === \"string\" ? v.trim() : typeof v === \"number\" ? String(v) : \"\";\n}\n\nfunction blank(v) {\n  return v === null || v === undefined || v === \"\";\n}\n\n// body: { email | contact_id, decision: accept | reject, reason (required on reject), note, dry_run }\nfunction validate(body = {}) {\n  const errors = [];\n  const email = str(body.email).toLowerCase();\n  const contactId = str(body.contact_id);\n  const decision = str(body.decision).toLowerCase();\n  const reason = str(body.reason).toLowerCase();\n  const codes = Object.keys(DECISION.reasons).join(\", \");\n  if (contactId && !/^\\d+$/.test(contactId)) errors.push(\"contact_id must be a HubSpot id (digits)\");\n  else if (!contactId && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push(\"email or contact_id required\");\n  if (![\"accept\", \"reject\"].includes(decision)) errors.push(\"decision must be accept or reject\");\n  else if (decision === \"reject\" && !reason) errors.push(`reason required on reject: one of ${codes}`);\n  else if (decision === \"reject\" && !DECISION.reasons[reason]) errors.push(`unknown reason \"${reason}\": one of ${codes}`);\n  return {\n    ok: errors.length === 0,\n    errors,\n    email,\n    contact_id: contactId || null,\n    decision,\n    reason: decision === \"reject\" ? reason : null,\n    note: str(body.note).slice(0, DECISION.noteMax),\n    dry_run: body.dry_run === true,\n  };\n}\n\nfunction outcome(reason) {\n  return { ...DECISION.reasons[reason] };\n}\n\n// a date property: HubSpot stores it as a day (midnight UTC)\nfunction recycleDate(now, days) {\n  return new Date(now + days * 86400e3).toISOString().slice(0, 10);\n}\n\nfunction forward(current, proposed) {\n  const o = DECISION.lifecycleOrder;\n  // HubSpot refuses backward lifecycle moves; send the stage only when it moves the contact forward\n  return !current || o.indexOf(proposed) > o.indexOf(current) ? proposed : null;\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\n// the routing workflow's first-touch task for one queue, still open\nfunction openFirstTouch(tasks, queue) {\n  return tasks.filter((t) => String(prop(t, \"hs_task_subject\")).startsWith(`[${queue}] First touch: `) && prop(t, \"hs_task_status\") !== \"COMPLETED\");\n}\n\nfunction result(status, message, extra = {}) {\n  return { status, changed: false, message, decision: null, reason: null, from: null, to: null, contact_update: null, deal_updates: [], task_updates: [], new_task: null, ...extra };\n}\n\n// input: validate() output; contact/deals/tasks: fresh HubSpot reads by id ({ id, properties }); contact null when not found\nfunction plan({ input, contact, deals = [], tasks = [], now }) {\n  if (!contact) return result(404, \"no contact with that email or id\");\n  const p = contact.properties || {};\n  const { decision, reason, note } = input;\n  // \"already recorded\" = same decision AND the contact is still where that decision left it. A lead the hygiene job recycled\n  // (nurture -> sdr) or a buying signal lifted (nurture -> an AE) keeps the old rep_decision as history, so without the queue\n  // check a new reject for the same reason would be swallowed (feature 8, gap (a) from feature 7).\n  const leftIn = decision === \"accept\" ? p.decision_queue : DECISION.reasons[reason]?.queue || p.decision_queue;\n  const same = p.rep_decision === decision && (decision === \"accept\" || p.rejection_reason === reason) && !blank(p.routed_to) && p.routed_to === leftIn;\n  if (same) {\n    const at = decision === \"accept\" ? p.accepted_at : p.rejected_at;\n    return result(200, `already recorded: ${decision}${reason ? ` (${reason})` : \"\"} at ${at || \"unknown time\"}; nothing changed`, { decision, reason, from: p.decision_queue || null, to: p.routed_to || null });\n  }\n  const from = p.routed_to;\n  if (blank(from)) return result(409, \"contact was never routed (no routed_to): nothing to accept or reject\");\n  if (!DECISION.repQueues.includes(from)) return result(409, `contact is routed to ${from}, not to a rep: nothing to accept or reject`);\n\n  const at = new Date(now).toISOString();\n  const props = {};\n  let to = from;\n  let o = null;\n  if (decision === \"accept\") {\n    Object.assign(props, { rep_decision: \"accept\", accepted_at: at, decision_queue: from, decision_note: note, hs_lead_status: DECISION.acceptStatus });\n    const stage = forward(p.lifecyclestage, DECISION.acceptLifecycle);\n    if (stage) props.lifecyclestage = stage;\n    if (!blank(p.recycle_date)) props.recycle_date = \"\";\n  } else {\n    o = outcome(reason);\n    to = o.queue || from;\n    Object.assign(props, { rep_decision: \"reject\", rejected_at: at, rejection_reason: reason, decision_queue: from, decision_note: note });\n    if (to !== from) props.routed_to = to;\n    if (o.leadStatus) props.hs_lead_status = o.leadStatus;\n    if (o.recycleDays) props.recycle_date = recycleDate(now, o.recycleDays);\n    else if (o.queue && !blank(p.recycle_date)) props.recycle_date = \"\";\n  }\n\n  // the rep has handled the lead, so the first-touch task of the queue that decided is done (the watchdog then records speed to lead).\n  // Only exception: the SDR says \"not the buyer\" and keeps the lead, so the SDR keeps the task to find the buyer.\n  const line = `Rep decision: ${decision}${reason ? ` (${reason})` : \"\"} (${at}).`;\n  const keepsTask = o !== null && o.queue === from;\n  const task_updates = keepsTask\n    ? []\n    : openFirstTouch(tasks, from).map((t) => {\n        const body = String(prop(t, \"hs_task_body\"));\n        return { id: String(t.id), properties: { hs_task_status: \"COMPLETED\", hs_task_body: body ? `${body}\\n${line}` : line } };\n      });\n\n  const deal_updates = o?.closeDeal\n    ? deals\n        .filter((d) => !DECISION.closedStages.includes(prop(d, \"dealstage\")))\n        .map((d) => ({ id: String(d.id), properties: { dealstage: \"closedlost\", closed_lost_reason: note ? `${reason}: ${note}` : reason, closedate: at } }))\n    : [];\n\n  // back to the SDR: open an SDR first-touch task (the watchdog watches it), unless one is already open\n  let new_task = null;\n  if (to === \"sdr\" && from !== \"sdr\" && openFirstTouch(tasks, \"sdr\").length === 0) {\n    const name = [p.firstname, p.lastname].filter((x) => !blank(x)).join(\" \") || p.email || `contact ${contact.id}`;\n    new_task = {\n      hs_timestamp: new Date(now + DECISION.sdrDueHours * 3600e3).toISOString(),\n      hs_task_subject: `[sdr] First touch: ${name}${blank(p.company) ? \"\" : `, ${p.company}`}`,\n      hs_task_body: [`Rejected by ${from}: ${reason} (${at}).`, note ? `Rep's note: \"${note}\"` : \"No note from the rep.\", \"Find the buyer at this company.\"].join(\"\\n\"),\n      hs_task_status: \"NOT_STARTED\",\n      hs_task_priority: \"MEDIUM\",\n      hs_task_type: \"TODO\",\n    };\n    // one HubSpot user on the free portal: the SDR task gets the same owner the routing workflow gave the contact\n    if (!blank(p.hubspot_owner_id)) new_task.hubspot_owner_id = String(p.hubspot_owner_id);\n  }\n\n  return {\n    status: 200,\n    changed: true,\n    message: `${decision}${reason ? ` (${reason})` : \"\"}: ${from} -> ${to}`,\n    decision,\n    reason,\n    from,\n    to,\n    contact_update: { id: String(contact.id), properties: props },\n    deal_updates,\n    task_updates,\n    new_task,\n  };\n}\n\nreturn [{ json: validate($('Rep decision').first().json.body || {}) }];\n"
+   }
+  },
+  {
+   "name": "Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Respond 400",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    500
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ status: 400, errors: $json.errors }) }}",
+    "options": {
+     "responseCode": 400
+    }
+   }
+  },
+  {
+   "name": "Read contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    660,
+    200
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "={{ 'https://api.hubapi.com/crm/v3/objects/contacts/' + encodeURIComponent($json.contact_id || $json.email) + '?' + ($json.contact_id ? '' : 'idProperty=email&') + 'properties=email,firstname,lastname,company,routed_to,hs_lead_status,lifecyclestage,hubspot_owner_id,rep_decision,accepted_at,rejected_at,rejection_reason,recycle_date,decision_queue,decision_note,minutes_to_first_touch&associations=deals,tasks' }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Read deals",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    880,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"dealname\", \"dealstage\", \"pipeline\", \"amount\", \"closedate\", \"closed_lost_reason\"], inputs: ((($(\"Read contact\").first().json.body || {}).associations || {}).deals || { results: [] }).results.map(a => ({ id: String(a.id) })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Read tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1100,
+    200
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/read",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: [\"hs_task_subject\", \"hs_task_status\", \"hs_task_priority\", \"hs_task_body\", \"hs_timestamp\", \"hs_task_completion_date\"], inputs: ((($(\"Read contact\").first().json.body || {}).associations || {}).tasks || { results: [] }).results.map(a => ({ id: String(a.id) })) }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Decide",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1320,
+    200
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "// Rep accept / reject (feature 6): pure functions, no I/O.\n// deploy.py pastes this file (plus decision_glue.js) into the rep decision workflow's \"Decide\" Code node, so the tests here test what runs in n8n.\n// Rules in plain words: RULES.md, \"Rep decisions\".\n\nconst DECISION = {\n  // queues where a person owns the lead (the routing workflow opens a first-touch task for each); same as route.js CONFIG.slaHours keys\n  repQueues: [\"enterprise_ae\", \"midmarket_ae\", \"smb_ae\", \"sdr\", \"partnerships\"],\n  // reject reason -> where the lead goes. queue null = it stays where it is (duplicate: only the note changes)\n  reasons: {\n    not_the_buyer: { queue: \"sdr\", leadStatus: \"OPEN\", recycleDays: null, closeDeal: true },\n    no_budget: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 180, closeDeal: true },\n    bad_timing: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 90, closeDeal: true },\n    too_small: { queue: \"nurture\", leadStatus: \"BAD_TIMING\", recycleDays: 180, closeDeal: true },\n    duplicate: { queue: null, leadStatus: null, recycleDays: null, closeDeal: false },\n    spam_or_competitor: { queue: \"disqualified\", leadStatus: \"UNQUALIFIED\", recycleDays: null, closeDeal: true },\n  },\n  acceptStatus: \"IN_PROGRESS\",\n  acceptLifecycle: \"salesqualifiedlead\",\n  // same as route.js CONFIG.lifecycleOrder and CONFIG.slaHours.sdr (a test checks they agree)\n  lifecycleOrder: [\"subscriber\", \"lead\", \"marketingqualifiedlead\", \"salesqualifiedlead\", \"opportunity\", \"customer\", \"evangelist\", \"other\"],\n  sdrDueHours: 24,\n  closedStages: [\"closedwon\", \"closedlost\"],\n  noteMax: 1000,\n};\n\nfunction str(v) {\n  return typeof v === \"string\" ? v.trim() : typeof v === \"number\" ? String(v) : \"\";\n}\n\nfunction blank(v) {\n  return v === null || v === undefined || v === \"\";\n}\n\n// body: { email | contact_id, decision: accept | reject, reason (required on reject), note, dry_run }\nfunction validate(body = {}) {\n  const errors = [];\n  const email = str(body.email).toLowerCase();\n  const contactId = str(body.contact_id);\n  const decision = str(body.decision).toLowerCase();\n  const reason = str(body.reason).toLowerCase();\n  const codes = Object.keys(DECISION.reasons).join(\", \");\n  if (contactId && !/^\\d+$/.test(contactId)) errors.push(\"contact_id must be a HubSpot id (digits)\");\n  else if (!contactId && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push(\"email or contact_id required\");\n  if (![\"accept\", \"reject\"].includes(decision)) errors.push(\"decision must be accept or reject\");\n  else if (decision === \"reject\" && !reason) errors.push(`reason required on reject: one of ${codes}`);\n  else if (decision === \"reject\" && !DECISION.reasons[reason]) errors.push(`unknown reason \"${reason}\": one of ${codes}`);\n  return {\n    ok: errors.length === 0,\n    errors,\n    email,\n    contact_id: contactId || null,\n    decision,\n    reason: decision === \"reject\" ? reason : null,\n    note: str(body.note).slice(0, DECISION.noteMax),\n    dry_run: body.dry_run === true,\n  };\n}\n\nfunction outcome(reason) {\n  return { ...DECISION.reasons[reason] };\n}\n\n// a date property: HubSpot stores it as a day (midnight UTC)\nfunction recycleDate(now, days) {\n  return new Date(now + days * 86400e3).toISOString().slice(0, 10);\n}\n\nfunction forward(current, proposed) {\n  const o = DECISION.lifecycleOrder;\n  // HubSpot refuses backward lifecycle moves; send the stage only when it moves the contact forward\n  return !current || o.indexOf(proposed) > o.indexOf(current) ? proposed : null;\n}\n\nfunction prop(x, k) {\n  return x?.properties?.[k] ?? \"\";\n}\n\n// the routing workflow's first-touch task for one queue, still open\nfunction openFirstTouch(tasks, queue) {\n  return tasks.filter((t) => String(prop(t, \"hs_task_subject\")).startsWith(`[${queue}] First touch: `) && prop(t, \"hs_task_status\") !== \"COMPLETED\");\n}\n\nfunction result(status, message, extra = {}) {\n  return { status, changed: false, message, decision: null, reason: null, from: null, to: null, contact_update: null, deal_updates: [], task_updates: [], new_task: null, ...extra };\n}\n\n// input: validate() output; contact/deals/tasks: fresh HubSpot reads by id ({ id, properties }); contact null when not found\nfunction plan({ input, contact, deals = [], tasks = [], now }) {\n  if (!contact) return result(404, \"no contact with that email or id\");\n  const p = contact.properties || {};\n  const { decision, reason, note } = input;\n  // \"already recorded\" = same decision AND the contact is still where that decision left it. A lead the hygiene job recycled\n  // (nurture -> sdr) or a buying signal lifted (nurture -> an AE) keeps the old rep_decision as history, so without the queue\n  // check a new reject for the same reason would be swallowed (feature 8, gap (a) from feature 7).\n  const leftIn = decision === \"accept\" ? p.decision_queue : DECISION.reasons[reason]?.queue || p.decision_queue;\n  const same = p.rep_decision === decision && (decision === \"accept\" || p.rejection_reason === reason) && !blank(p.routed_to) && p.routed_to === leftIn;\n  if (same) {\n    const at = decision === \"accept\" ? p.accepted_at : p.rejected_at;\n    return result(200, `already recorded: ${decision}${reason ? ` (${reason})` : \"\"} at ${at || \"unknown time\"}; nothing changed`, { decision, reason, from: p.decision_queue || null, to: p.routed_to || null });\n  }\n  const from = p.routed_to;\n  if (blank(from)) return result(409, \"contact was never routed (no routed_to): nothing to accept or reject\");\n  if (!DECISION.repQueues.includes(from)) return result(409, `contact is routed to ${from}, not to a rep: nothing to accept or reject`);\n\n  const at = new Date(now).toISOString();\n  const props = {};\n  let to = from;\n  let o = null;\n  if (decision === \"accept\") {\n    Object.assign(props, { rep_decision: \"accept\", accepted_at: at, decision_queue: from, decision_note: note, hs_lead_status: DECISION.acceptStatus });\n    const stage = forward(p.lifecyclestage, DECISION.acceptLifecycle);\n    if (stage) props.lifecyclestage = stage;\n    if (!blank(p.recycle_date)) props.recycle_date = \"\";\n  } else {\n    o = outcome(reason);\n    to = o.queue || from;\n    Object.assign(props, { rep_decision: \"reject\", rejected_at: at, rejection_reason: reason, decision_queue: from, decision_note: note });\n    if (to !== from) props.routed_to = to;\n    if (o.leadStatus) props.hs_lead_status = o.leadStatus;\n    if (o.recycleDays) props.recycle_date = recycleDate(now, o.recycleDays);\n    else if (o.queue && !blank(p.recycle_date)) props.recycle_date = \"\";\n  }\n\n  // the rep has handled the lead, so the first-touch task of the queue that decided is done (the watchdog then records speed to lead).\n  // Only exception: the SDR says \"not the buyer\" and keeps the lead, so the SDR keeps the task to find the buyer.\n  const line = `Rep decision: ${decision}${reason ? ` (${reason})` : \"\"} (${at}).`;\n  const keepsTask = o !== null && o.queue === from;\n  const task_updates = keepsTask\n    ? []\n    : openFirstTouch(tasks, from).map((t) => {\n        const body = String(prop(t, \"hs_task_body\"));\n        return { id: String(t.id), properties: { hs_task_status: \"COMPLETED\", hs_task_body: body ? `${body}\\n${line}` : line } };\n      });\n\n  const deal_updates = o?.closeDeal\n    ? deals\n        .filter((d) => !DECISION.closedStages.includes(prop(d, \"dealstage\")))\n        .map((d) => ({ id: String(d.id), properties: { dealstage: \"closedlost\", closed_lost_reason: note ? `${reason}: ${note}` : reason, closedate: at } }))\n    : [];\n\n  // back to the SDR: open an SDR first-touch task (the watchdog watches it), unless one is already open\n  let new_task = null;\n  if (to === \"sdr\" && from !== \"sdr\" && openFirstTouch(tasks, \"sdr\").length === 0) {\n    const name = [p.firstname, p.lastname].filter((x) => !blank(x)).join(\" \") || p.email || `contact ${contact.id}`;\n    new_task = {\n      hs_timestamp: new Date(now + DECISION.sdrDueHours * 3600e3).toISOString(),\n      hs_task_subject: `[sdr] First touch: ${name}${blank(p.company) ? \"\" : `, ${p.company}`}`,\n      hs_task_body: [`Rejected by ${from}: ${reason} (${at}).`, note ? `Rep's note: \"${note}\"` : \"No note from the rep.\", \"Find the buyer at this company.\"].join(\"\\n\"),\n      hs_task_status: \"NOT_STARTED\",\n      hs_task_priority: \"MEDIUM\",\n      hs_task_type: \"TODO\",\n    };\n    // one HubSpot user on the free portal: the SDR task gets the same owner the routing workflow gave the contact\n    if (!blank(p.hubspot_owner_id)) new_task.hubspot_owner_id = String(p.hubspot_owner_id);\n  }\n\n  return {\n    status: 200,\n    changed: true,\n    message: `${decision}${reason ? ` (${reason})` : \"\"}: ${from} -> ${to}`,\n    decision,\n    reason,\n    from,\n    to,\n    contact_update: { id: String(contact.id), properties: props },\n    deal_updates,\n    task_updates,\n    new_task,\n  };\n}\n\n// ---- n8n glue (deploy.py appends this to decision.js inside the rep decision workflow's \"Decide\" Code node) ----\n// Reads the checked input and the fresh HubSpot reads, calls plan() above, and shapes every write.\nconst input = $('Check decision').first().json;\n// these HTTP nodes are set to \"never error\" and return { body, statusCode }\nconst res = (node) => $(node).first().json;\nconst c = res('Read contact');\nif (c.statusCode !== 200 && c.statusCode !== 404) throw new Error(`Read contact: HubSpot answered ${c.statusCode}`);\nconst contact = c.statusCode === 200 ? c.body : null;\nconst assocIds = (kind) => [...new Set(((contact?.associations?.[kind] || {}).results || []).map((a) => String(a.id)))];\n// a failed read must stop the run: planning on \"no deals\" would leave an open deal behind a rejected lead\nconst batch = (node, kind) => {\n  if (!assocIds(kind).length) return [];\n  const r = res(node);\n  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`${node}: HubSpot answered ${r.statusCode}`);\n  return r.body.results || [];\n};\nconst deals = batch('Read deals', 'deals');\nconst tasks = batch('Read tasks', 'tasks');\nconst p = plan({ input, contact, deals, tasks, now: Date.now() });\n\n// what HubSpot held before this run (a resend or a dry run is the read-back)\nconst stored = contact ? {\n  contact: { id: String(contact.id), ...contact.properties },\n  deals: deals.map((d) => ({ id: String(d.id), ...d.properties })),\n  tasks: tasks.map((t) => ({ id: String(t.id), ...t.properties })),\n} : null;\nconst write = p.status === 200 && p.changed && !input.dry_run;\nreturn [{ json: { ...p, dry_run: input.dry_run, write, contact_id: contact ? String(contact.id) : null, stored } }];\n"
+   }
+  },
+  {
+   "name": "Write?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1540,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.write }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    1760,
+    420
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {
+     "responseCode": "={{ $json.status }}"
+    }
+   }
+  },
+  {
+   "name": "Deal updates?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1760,
+    100
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Decide\").first().json.deal_updates.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Close deals",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1980,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/deals/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Decide\").first().json.deal_updates }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Task updates?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2200,
+    100
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $(\"Decide\").first().json.task_updates.length > 0 }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Complete tasks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2420,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks/batch/update",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ inputs: $(\"Decide\").first().json.task_updates }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "New SDR task?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2640,
+    100
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ Boolean($(\"Decide\").first().json.new_task) }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "name": "Create SDR task",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    2860,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.hubapi.com/crm/v3/objects/tasks",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: $(\"Decide\").first().json.new_task, associations: [{ to: { id: $(\"Decide\").first().json.contact_id }, types: [{ associationCategory: \"HUBSPOT_DEFINED\", associationTypeId: 204 }] }] }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Update contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    3080,
+    100
+   ],
+   "parameters": {
+    "method": "PATCH",
+    "url": "=https://api.hubapi.com/crm/v3/objects/contacts/{{ $(\"Decide\").first().json.contact_id }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "contentType": "json",
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ properties: $(\"Decide\").first().json.contact_update.properties }) }}"
+   },
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "HUBSPOT_CREDENTIAL_ID",
+     "name": "HubSpot service key"
+    }
+   }
+  },
+  {
+   "name": "Build response",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3300,
+    100
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "language": "javaScript",
+    "jsCode": "\nconst d = $('Decide').first().json;\nconst ran = (n) => $(n).isExecuted;\nreturn [{ json: { ...d, written: {\n  contact: ran('Update contact'),\n  deals_closed: ran('Close deals') ? d.deal_updates.map((x) => x.id) : [],\n  tasks_completed: ran('Complete tasks') ? d.task_updates.map((x) => x.id) : [],\n  task_created: ran('Create SDR task') ? $('Create SDR task').first().json.id : null,\n} } }];\n"
+   }
+  },
+  {
+   "name": "Respond decided",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    3520,
+    100
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json) }}"
+   }
+  }
+ ],
+ "connections": {
+  "Rep decision": {
+   "main": [
+    [
+     {
+      "node": "Check key",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check key": {
+   "main": [
+    [
+     {
+      "node": "Key ok?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Key ok?": {
+   "main": [
+    [
+     {
+      "node": "Check decision",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond 401",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check decision": {
+   "main": [
+    [
+     {
+      "node": "Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Valid?": {
+   "main": [
+    [
+     {
+      "node": "Read contact",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond 400",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read contact": {
+   "main": [
+    [
+     {
+      "node": "Read deals",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read deals": {
+   "main": [
+    [
+     {
+      "node": "Read tasks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read tasks": {
+   "main": [
+    [
+     {
+      "node": "Decide",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide": {
+   "main": [
+    [
+     {
+      "node": "Write?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Write?": {
+   "main": [
+    [
+     {
+      "node": "Deal updates?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal updates?": {
+   "main": [
+    [
+     {
+      "node": "Close deals",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Task updates?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Close deals": {
+   "main": [
+    [
+     {
+      "node": "Task updates?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Task updates?": {
+   "main": [
+    [
+     {
+      "node": "Complete tasks",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "New SDR task?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Complete tasks": {
+   "main": [
+    [
+     {
+      "node": "New SDR task?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "New SDR task?": {
+   "main": [
+    [
+     {
+      "node": "Create SDR task",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Update contact",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Create SDR task": {
+   "main": [
+    [
+     {
+      "node": "Update contact",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update contact": {
+   "main": [
+    [
+     {
+      "node": "Build response",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build response": {
+   "main": [
+    [
+     {
+      "node": "Respond decided",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true
+ }
+}

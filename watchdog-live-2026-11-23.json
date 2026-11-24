@@ -1,0 +1,577 @@
+{
+ "ran_at": "2026-11-23T17:58:04.625Z",
+ "execution_ids": {
+  "real": "240211",
+  "w1": "240213",
+  "w2": "240214",
+  "complete": "240216",
+  "w3": "240217",
+  "w4": "240220",
+  "read": "240222"
+ },
+ "test_clock": "2026-11-23T22:56:39.197Z",
+ "replay_file": "replay-live-2026-11-23.json",
+ "checks": {
+  "7 watchdog runs: manual executions of the watchdog workflow, all succeeded": true,
+  "watchdog workflow is inactive (hourly schedule off)": true,
+  "real clock: 0 of the demo tasks overdue, 0 escalated": true,
+  "test clock +5h: 12 tasks with a 1h/4h SLA escalated, 3 with 24h/48h not": true,
+  "run again: 0 new escalations, 12 already escalated": true,
+  "read-back: the 12 are HIGH with exactly 1 escalation marker": true,
+  "read-back: the 3 not due keep the routing priority and have no marker": true,
+  "complete: L09 + L07 tasks marked done": true,
+  "speed to lead: 2 recorded, on the 2 completed tasks": true,
+  "speed to lead: minutes_to_first_touch in HubSpot = task completed - task created, for 2/2": true,
+  "speed to lead: the other 13 contacts have no minutes_to_first_touch": true,
+  "run again: 0 new speed-to-lead records, 0 new escalations": true,
+  "every watch run left one summary line": true
+ },
+ "not_demo_escalated": [],
+ "by_queue": {
+  "429717565175": "smb_ae",
+  "429743200998": "smb_ae",
+  "429765455585": "enterprise_ae",
+  "429767058131": "midmarket_ae",
+  "429772576479": "enterprise_ae",
+  "429774301892": "midmarket_ae",
+  "429779585781": "midmarket_ae",
+  "429803244278": "midmarket_ae",
+  "429806793444": "enterprise_ae",
+  "429808690935": "smb_ae",
+  "429808692939": "enterprise_ae",
+  "429934035678": "enterprise_ae"
+ },
+ "runs": {
+  "real": {
+   "mode": "watch",
+   "now": "2026-11-23T17:56:48.809Z",
+   "test_clock": false,
+   "overdue_ids": [],
+   "escalated_ids": [],
+   "already_escalated_ids": [],
+   "completed_ids": [],
+   "speed_records": [],
+   "task_updates": [],
+   "contact_updates": [],
+   "summary": "SLA watchdog 2026-11-23T17:56:48.809Z: 0 overdue first-touch tasks, 0 escalated now, 0 already escalated; 0 completed, 0 speed-to-lead recorded.",
+   "wrote": {
+    "tasks": false,
+    "contacts": false
+   }
+  },
+  "w1": {
+   "mode": "watch",
+   "now": "2026-11-23T22:56:39.197Z",
+   "test_clock": true,
+   "overdue_ids": [
+    "429717565175",
+    "429808692939",
+    "429779585781",
+    "429774301892",
+    "429934035678",
+    "429803244278",
+    "429743200998",
+    "429765455585",
+    "429767058131",
+    "429806793444",
+    "429772576479",
+    "429808690935"
+   ],
+   "escalated_ids": [
+    "429717565175",
+    "429808692939",
+    "429779585781",
+    "429774301892",
+    "429934035678",
+    "429803244278",
+    "429743200998",
+    "429765455585",
+    "429767058131",
+    "429806793444",
+    "429772576479",
+    "429808690935"
+   ],
+   "already_escalated_ids": [],
+   "completed_ids": [],
+   "speed_records": [],
+   "task_updates": [
+    {
+     "id": "429717565175",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T21:53:18.933Z, 63 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429808692939",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 72 (fit 47, intent 25).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Global rollout question: do you support Japanese and data residency?\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:54:17.658Z, 242 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429779585781",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 70 (fit 45, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Our reps fight over who owns inbound leads. Fix that?\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:54:07.752Z, 243 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429774301892",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 67 (fit 42, intent 25).\nWhy this queue: midmarket, high intent.\nNo message on the form.\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:53:41.380Z, 243 min late; priority was MEDIUM)."
+     }
+    },
+    {
+     "id": "429934035678",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 67 (fit 42, intent 25).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Please send your security questionnaire and DPA.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:53:46.706Z, 243 min late; priority was MEDIUM)."
+     }
+    },
+    {
+     "id": "429803244278",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 90 (fit 50, intent 40).\nWhy this queue: midmarket, high intent.\nThey wrote: \"Hiring 10 SDRs in Q1, need routing live before they start.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:54:02.220Z, 243 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429743200998",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 53 (fit 33, intent 20).\nWhy this queue: smb, high intent.\nThey wrote: \"Is there a plan for a small team? Two salespeople.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T21:53:10.218Z, 63 min late; priority was MEDIUM)."
+     }
+    },
+    {
+     "id": "429765455585",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:53:02.256Z, 244 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429767058131",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 80 (fit 55, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"We have 30 SDRs and replies are getting lost between tools. Want to see routing and CRM sync.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:52:54.017Z, 244 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429806793444",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 65 (fit 40, intent 25).\nWhy this queue: company already owned by this queue.\nThey wrote: \"Following up on Priya's request, adding myself to the thread.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:54:27.707Z, 242 min late; priority was MEDIUM)."
+     }
+    },
+    {
+     "id": "429772576479",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:53:35.174Z, 243 min late; priority was HIGH)."
+     }
+    },
+    {
+     "id": "429808690935",
+     "properties": {
+      "hs_task_priority": "HIGH",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T21:53:52.077Z, 63 min late; priority was HIGH)."
+     }
+    }
+   ],
+   "contact_updates": [],
+   "summary": "SLA watchdog 2026-11-23T22:56:39.197Z (test clock): 12 overdue first-touch tasks, 12 escalated now, 0 already escalated; 0 completed, 0 speed-to-lead recorded.",
+   "wrote": {
+    "tasks": true,
+    "contacts": false
+   }
+  },
+  "w2": {
+   "mode": "watch",
+   "now": "2026-11-23T22:56:39.197Z",
+   "test_clock": true,
+   "overdue_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429772576479",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "escalated_ids": [],
+   "already_escalated_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429772576479",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "completed_ids": [],
+   "speed_records": [],
+   "task_updates": [],
+   "contact_updates": [],
+   "summary": "SLA watchdog 2026-11-23T22:56:39.197Z (test clock): 12 overdue first-touch tasks, 0 escalated now, 12 already escalated; 0 completed, 0 speed-to-lead recorded.",
+   "wrote": {
+    "tasks": false,
+    "contacts": false
+   }
+  },
+  "complete": {
+   "mode": "complete",
+   "summary": "SLA watchdog test: marked 2 tasks completed",
+   "completed_task_ids": [
+    "429772576479",
+    "429777874633"
+   ]
+  },
+  "w3": {
+   "mode": "watch",
+   "now": "2026-11-23T22:56:39.197Z",
+   "test_clock": true,
+   "overdue_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "escalated_ids": [],
+   "already_escalated_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "completed_ids": [
+    "429772576479",
+    "429777874633"
+   ],
+   "speed_records": [
+    {
+     "taskId": "429772576479",
+     "contactId": "605982077661",
+     "minutes": 4,
+     "completedAt": 1795456630015
+    },
+    {
+     "taskId": "429777874633",
+     "contactId": "605914446585",
+     "minutes": 4,
+     "completedAt": 1795456630015
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "429772576479",
+     "properties": {
+      "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"\nSLA missed: escalated 2026-11-23T22:56:39.197Z (due 2026-11-23T18:53:35.174Z, 243 min late; priority was HIGH).\nSpeed to lead: 4 min (completed 2026-11-23T17:57:10.015Z, recorded 2026-11-23T22:56:39.197Z)."
+     }
+    },
+    {
+     "id": "429777874633",
+     "properties": {
+      "hs_task_body": "Score 52 (fit 42, intent 10).\nWhy this queue: midmarket, low intent, SDR qualifies first.\nThey wrote: \"Attended the webinar. Interested in the HubSpot integration.\"\nSpeed to lead: 4 min (completed 2026-11-23T17:57:10.015Z, recorded 2026-11-23T22:56:39.197Z)."
+     }
+    }
+   ],
+   "contact_updates": [
+    {
+     "id": "605982077661",
+     "properties": {
+      "minutes_to_first_touch": "4"
+     }
+    },
+    {
+     "id": "605914446585",
+     "properties": {
+      "minutes_to_first_touch": "4"
+     }
+    }
+   ],
+   "summary": "SLA watchdog 2026-11-23T22:56:39.197Z (test clock): 11 overdue first-touch tasks, 0 escalated now, 11 already escalated; 2 completed, 2 speed-to-lead recorded (median 4 min).",
+   "wrote": {
+    "tasks": true,
+    "contacts": true
+   }
+  },
+  "w4": {
+   "mode": "watch",
+   "now": "2026-11-23T22:56:39.197Z",
+   "test_clock": true,
+   "overdue_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "escalated_ids": [],
+   "already_escalated_ids": [
+    "429765455585",
+    "429717565175",
+    "429808692939",
+    "429767058131",
+    "429779585781",
+    "429743200998",
+    "429774301892",
+    "429806793444",
+    "429803244278",
+    "429934035678",
+    "429808690935"
+   ],
+   "completed_ids": [
+    "429772576479",
+    "429777874633"
+   ],
+   "speed_records": [],
+   "task_updates": [],
+   "contact_updates": [],
+   "summary": "SLA watchdog 2026-11-23T22:56:39.197Z (test clock): 11 overdue first-touch tasks, 0 escalated now, 11 already escalated; 2 completed, 0 speed-to-lead recorded.",
+   "wrote": {
+    "tasks": false,
+    "contacts": false
+   }
+  },
+  "read": {
+   "mode": "read",
+   "now": "2026-11-23T17:57:52.970Z",
+   "readback": [
+    {
+     "id": "429765455585",
+     "subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:53:02.256Z",
+     "created": "2026-11-23T17:53:07.624Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605983862484",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429717565175",
+     "subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T21:53:18.933Z",
+     "created": "2026-11-23T17:53:22.197Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605965632230",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429772576479",
+     "subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+     "status": "COMPLETED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:53:35.174Z",
+     "created": "2026-11-23T17:53:39.256Z",
+     "completed": "2026-11-23T17:57:10.015Z",
+     "escalated_marks": 1,
+     "measured_marks": 1,
+     "contact_id": "605982077661",
+     "contact_minutes_to_first_touch": "4"
+    },
+    {
+     "id": "429764594404",
+     "subject": "[partnerships] First touch: Mark Evans, Evans Consulting",
+     "status": "NOT_STARTED",
+     "priority": "LOW",
+     "due": "2026-11-25T17:54:13.198Z",
+     "created": "2026-11-23T17:54:15.625Z",
+     "completed": "",
+     "escalated_marks": 0,
+     "measured_marks": 0,
+     "contact_id": "605951413988",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429808692939",
+     "subject": "[enterprise_ae] First touch: Yuki Tanaka, Harbor Retail",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:54:17.658Z",
+     "created": "2026-11-23T17:54:21.643Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605916263115",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429767058131",
+     "subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:52:54.017Z",
+     "created": "2026-11-23T17:52:57.427Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605942455002",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429779585781",
+     "subject": "[midmarket_ae] First touch: Nina Kowalski, Vistula Logistics",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:54:07.752Z",
+     "created": "2026-11-23T17:54:10.983Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605972869857",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429743200998",
+     "subject": "[smb_ae] First touch: Carlos Ruiz, Taller Verde",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T21:53:10.218Z",
+     "created": "2026-11-23T17:53:16.330Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605935204076",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429774301892",
+     "subject": "[midmarket_ae] First touch: Jonas Weber, Kraftwerk Tools",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:53:41.380Z",
+     "created": "2026-11-23T17:53:44.576Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605956432615",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429806793444",
+     "subject": "[enterprise_ae] First touch: Grace Kim, Lumen Health",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:54:27.707Z",
+     "created": "2026-11-23T17:54:30.330Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605933411060",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429803244278",
+     "subject": "[midmarket_ae] First touch: Ravi Shah, OrbitPay",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:54:02.220Z",
+     "created": "2026-11-23T17:54:05.621Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "606007847621",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429934035678",
+     "subject": "[enterprise_ae] First touch: Aisha Bello, Greenline Energy",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T18:53:46.706Z",
+     "created": "2026-11-23T17:53:49.963Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605914447607",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429777874633",
+     "subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+     "status": "COMPLETED",
+     "priority": "MEDIUM",
+     "due": "2026-11-24T17:53:27.275Z",
+     "created": "2026-11-23T17:53:30.517Z",
+     "completed": "2026-11-23T17:57:10.015Z",
+     "escalated_marks": 0,
+     "measured_marks": 1,
+     "contact_id": "605914446585",
+     "contact_minutes_to_first_touch": "4"
+    },
+    {
+     "id": "429765460678",
+     "subject": "[sdr] First touch: Chloe Dubois, Maison Lune",
+     "status": "NOT_STARTED",
+     "priority": "LOW",
+     "due": "2026-11-24T17:53:57.574Z",
+     "created": "2026-11-23T17:54:00.003Z",
+     "completed": "",
+     "escalated_marks": 0,
+     "measured_marks": 0,
+     "contact_id": "605947851460",
+     "contact_minutes_to_first_touch": null
+    },
+    {
+     "id": "429808690935",
+     "subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+     "status": "NOT_STARTED",
+     "priority": "HIGH",
+     "due": "2026-11-23T21:53:52.077Z",
+     "created": "2026-11-23T17:53:55.295Z",
+     "completed": "",
+     "escalated_marks": 1,
+     "measured_marks": 0,
+     "contact_id": "605971030749",
+     "contact_minutes_to_first_touch": null
+    }
+   ],
+   "task_updates": [],
+   "contact_updates": [],
+   "summary": "SLA watchdog read-back: 15 tasks",
+   "wrote": {
+    "tasks": false,
+    "contacts": false
+   }
+  }
+ }
+}

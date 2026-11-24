@@ -1,0 +1,1753 @@
+{
+ "ran_at": "2026-11-24T04:17:37.099Z",
+ "replay_file": "replay-live-2026-11-24.json",
+ "checks": {
+  "accept L03 + L09: 200, first-touch task completed, deal left open": true,
+  "reject L01 not_the_buyer: 200, midmarket_ae -> sdr, deal closed lost, new SDR task": true,
+  "reject L07 bad_timing: 200, sdr -> nurture, recycle date +90 days": true,
+  "reject L04 no_budget: 200, smb_ae -> nurture, recycle date +180 days, deal closed lost": true,
+  "reject L12 spam_or_competitor: 200, smb_ae -> disqualified, deal closed lost": true,
+  "reject with no reason -> 400, unknown reason -> 400": true,
+  "contact that doesn't exist -> 404; nurture contact (L02, never with a rep) -> 409": true,
+  "reject with no x-demo-key -> 401, wrong key -> 401 (L05 read-back: nothing written)": true,
+  "resend 3 decisions (L03, L01, L07 by contact id): 200, nothing changed, nothing written": true,
+  "read-back L03 + L09: accept, accepted_at, IN_PROGRESS, SQL or later, decision_queue, task COMPLETED, deal still open": true,
+  "read-back L01: reject not_the_buyer, routed_to sdr, OPEN, note, deal closedlost with reason, AE task done, 1 open SDR task": true,
+  "read-back L07: reject bad_timing, nurture, BAD_TIMING, recycle date, note, SDR task done": true,
+  "read-back L04: reject no_budget, nurture, BAD_TIMING, recycle date, deal closedlost": true,
+  "read-back L12: reject spam_or_competitor, disqualified, UNQUALIFIED, no recycle date, deal closedlost": true,
+  "read-back L05 after the two 400s and the two 401s: no decision fields, still smb_ae / NEW, deal open, task open": true,
+  "read-back: lifecycle never moved backward (6/6: accept = forward to SQL or kept if past it, reject = unchanged)": true
+ },
+ "leads": {
+  "L01": {
+   "email": "maya@northwind-freight.example.com",
+   "contact_id": "606495986405",
+   "queue": "midmarket_ae",
+   "deal_id": "375923586751",
+   "task_id": "430152747719"
+  },
+  "L02": {
+   "email": "not.a.real.lead.l02@gmail.com",
+   "contact_id": "606498011883",
+   "queue": "nurture",
+   "deal_id": null,
+   "task_id": null
+  },
+  "L03": {
+   "email": "priya@lumen-health.example.com",
+   "contact_id": "606874903230",
+   "queue": "enterprise_ae",
+   "deal_id": "375893307114",
+   "task_id": "430256269039"
+  },
+  "L04": {
+   "email": "carlos@tallerverde.example.com",
+   "contact_id": "606874903245",
+   "queue": "smb_ae",
+   "deal_id": "375866295025",
+   "task_id": "430573137631"
+  },
+  "L05": {
+   "email": "hannah@brightpath-edu.example.com",
+   "contact_id": "606840984284",
+   "queue": "smb_ae",
+   "deal_id": "375825561289",
+   "task_id": "430598423286"
+  },
+  "L06": {
+   "email": "leo@quantly.example.com",
+   "contact_id": "606488700622",
+   "queue": "disqualified",
+   "deal_id": null,
+   "task_id": null
+  },
+  "L07": {
+   "email": "sara@fjordsoft.example.com",
+   "contact_id": "606614044381",
+   "queue": "sdr",
+   "deal_id": null,
+   "task_id": "430247339765"
+  },
+  "L08": {
+   "email": "arjun.m@student.uni.example.com",
+   "contact_id": "606840985275",
+   "queue": "nurture",
+   "deal_id": null,
+   "task_id": null
+  },
+  "L09": {
+   "email": "emily@summit-insure.example.com",
+   "contact_id": "606388329159",
+   "queue": "enterprise_ae",
+   "deal_id": "375923586763",
+   "task_id": "430152748732"
+  },
+  "L10": {
+   "email": "jonas@kraftwerk-tools.example.com",
+   "contact_id": "606619793120",
+   "queue": "midmarket_ae",
+   "deal_id": "375896920806",
+   "task_id": "430276030148"
+  },
+  "L11": {
+   "email": "aisha@greenline-energy.example.com",
+   "contact_id": "606874904253",
+   "queue": "enterprise_ae",
+   "deal_id": "375895123687",
+   "task_id": "430256271040"
+  },
+  "L12": {
+   "email": "ben@pixelcrate.example.com",
+   "contact_id": "606614044398",
+   "queue": "smb_ae",
+   "deal_id": "375893308092",
+   "task_id": "430256271052"
+  },
+  "L13": {
+   "email": "chloe@maisonlune.example.com",
+   "contact_id": "606488700642",
+   "queue": "sdr",
+   "deal_id": null,
+   "task_id": "430247340767"
+  },
+  "L14": {
+   "email": "ravi@orbitpay.example.com",
+   "contact_id": "606626805482",
+   "queue": "midmarket_ae",
+   "deal_id": "375886144215",
+   "task_id": "430256271073"
+  },
+  "L15": {
+   "email": "nina@vistula-logistics.example.com",
+   "contact_id": "606488700651",
+   "queue": "midmarket_ae",
+   "deal_id": "375866296012",
+   "task_id": "430198884084"
+  },
+  "L16": {
+   "email": "mark@evansconsulting.example.com",
+   "contact_id": "606619793142",
+   "queue": "partnerships",
+   "deal_id": null,
+   "task_id": "430267082455"
+  },
+  "L17": {
+   "email": "yuki@harbor-retail.example.com",
+   "contact_id": "606476093114",
+   "queue": "enterprise_ae",
+   "deal_id": "376205572850",
+   "task_id": "430254484174"
+  },
+  "L18": {
+   "email": "diego@rapido-delivery.example.com",
+   "contact_id": "606384915192",
+   "queue": "nurture",
+   "deal_id": null,
+   "task_id": null
+  },
+  "L19": {
+   "email": "grace@lumen-health.example.com",
+   "contact_id": "606384916155",
+   "queue": "enterprise_ae",
+   "deal_id": "375914541790",
+   "task_id": "430202177240"
+  },
+  "L20": {
+   "email": "omar@test.example.com",
+   "contact_id": "606874904298",
+   "queue": "disqualified",
+   "deal_id": null,
+   "task_id": null
+  }
+ },
+ "first": {
+  "L03": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "accept: enterprise_ae -> enterprise_ae",
+   "decision": "accept",
+   "reason": null,
+   "from": "enterprise_ae",
+   "to": "enterprise_ae",
+   "contact_update": {
+    "id": "606874903230",
+    "properties": {
+     "rep_decision": "accept",
+     "accepted_at": "2026-11-24T04:16:55.455Z",
+     "decision_queue": "enterprise_ae",
+     "decision_note": "Discovery call booked.",
+     "hs_lead_status": "IN_PROGRESS"
+    }
+   },
+   "deal_updates": [],
+   "task_updates": [
+    {
+     "id": "430256269039",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"\nRep decision: accept (2026-11-24T04:16:55.455Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606874903230",
+   "stored": {
+    "contact": {
+     "id": "606874903230",
+     "accepted_at": null,
+     "company": "Lumen Health",
+     "createdate": "2026-11-24T04:12:51.085Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "priya@lumen-health.example.com",
+     "firstname": "Priya",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606874903230",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:15:41.890Z",
+     "lastname": "Nair",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "enterprise_ae"
+    },
+    "deals": [
+     {
+      "id": "375893307114",
+      "amount": "60000",
+      "closed_lost_reason": null,
+      "closedate": "2027-02-22T04:12:50.057Z",
+      "createdate": "2026-11-24T04:12:52.398Z",
+      "dealname": "Lumen Health: inbound (enterprise)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:02.655Z",
+      "hs_object_id": "375893307114",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430256269039",
+      "hs_createdate": "2026-11-24T04:12:53.147Z",
+      "hs_lastmodifieddate": "2026-11-24T04:12:54.990Z",
+      "hs_object_id": "430256269039",
+      "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+      "hs_timestamp": "2026-11-24T05:12:50.057Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [],
+    "tasks_completed": [
+     "430256269039"
+    ],
+    "task_created": null
+   }
+  },
+  "L09": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "accept: enterprise_ae -> enterprise_ae",
+   "decision": "accept",
+   "reason": null,
+   "from": "enterprise_ae",
+   "to": "enterprise_ae",
+   "contact_update": {
+    "id": "606388329159",
+    "properties": {
+     "rep_decision": "accept",
+     "accepted_at": "2026-11-24T04:16:58.278Z",
+     "decision_queue": "enterprise_ae",
+     "decision_note": "",
+     "hs_lead_status": "IN_PROGRESS"
+    }
+   },
+   "deal_updates": [],
+   "task_updates": [
+    {
+     "id": "430152748732",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"\nRep decision: accept (2026-11-24T04:16:58.278Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606388329159",
+   "stored": {
+    "contact": {
+     "id": "606388329159",
+     "accepted_at": null,
+     "company": "Summit Insurance Group",
+     "createdate": "2026-11-24T04:13:22.018Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "emily@summit-insure.example.com",
+     "firstname": "Emily",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606388329159",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:16:03.787Z",
+     "lastname": "Carter",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "enterprise_ae"
+    },
+    "deals": [
+     {
+      "id": "375923586763",
+      "amount": "60000",
+      "closed_lost_reason": null,
+      "closedate": "2027-02-22T04:13:20.985Z",
+      "createdate": "2026-11-24T04:13:23.257Z",
+      "dealname": "Summit Insurance Group: inbound (enterprise)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:30.891Z",
+      "hs_object_id": "375923586763",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430152748732",
+      "hs_createdate": "2026-11-24T04:13:23.956Z",
+      "hs_lastmodifieddate": "2026-11-24T04:13:26.246Z",
+      "hs_object_id": "430152748732",
+      "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+      "hs_timestamp": "2026-11-24T05:13:20.985Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [],
+    "tasks_completed": [
+     "430152748732"
+    ],
+    "task_created": null
+   }
+  },
+  "L01": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (not_the_buyer): midmarket_ae -> sdr",
+   "decision": "reject",
+   "reason": "not_the_buyer",
+   "from": "midmarket_ae",
+   "to": "sdr",
+   "contact_update": {
+    "id": "606495986405",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T04:17:01.166Z",
+     "rejection_reason": "not_the_buyer",
+     "decision_queue": "midmarket_ae",
+     "decision_note": "She runs ops; the buyer is the CRO.",
+     "routed_to": "sdr",
+     "hs_lead_status": "OPEN"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375923586751",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "not_the_buyer: She runs ops; the buyer is the CRO.",
+      "closedate": "2026-11-24T04:17:01.166Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430152747719",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 80 (fit 55, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"We have 30 SDRs and replies are getting lost between tools. Want to see routing and CRM sync.\"\nRep decision: reject (not_the_buyer) (2026-11-24T04:17:01.166Z)."
+     }
+    }
+   ],
+   "new_task": {
+    "hs_timestamp": "2026-11-25T04:17:01.166Z",
+    "hs_task_subject": "[sdr] First touch: Maya Fischer, Northwind Freight",
+    "hs_task_body": "Rejected by midmarket_ae: not_the_buyer (2026-11-24T04:17:01.166Z).\nRep's note: \"She runs ops; the buyer is the CRO.\"\nFind the buyer at this company.",
+    "hs_task_status": "NOT_STARTED",
+    "hs_task_priority": "MEDIUM",
+    "hs_task_type": "TODO",
+    "hubspot_owner_id": "104848122"
+   },
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606495986405",
+   "stored": {
+    "contact": {
+     "id": "606495986405",
+     "accepted_at": null,
+     "company": "Northwind Freight",
+     "createdate": "2026-11-24T04:12:42.183Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "maya@northwind-freight.example.com",
+     "firstname": "Maya",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606495986405",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:15:34.836Z",
+     "lastname": "Fischer",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "midmarket_ae"
+    },
+    "deals": [
+     {
+      "id": "375923586751",
+      "amount": "18000",
+      "closed_lost_reason": null,
+      "closedate": "2027-01-08T04:12:41.095Z",
+      "createdate": "2026-11-24T04:12:43.477Z",
+      "dealname": "Northwind Freight: inbound (midmarket)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:13:53.051Z",
+      "hs_object_id": "375923586751",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430152747719",
+      "hs_createdate": "2026-11-24T04:12:44.963Z",
+      "hs_lastmodifieddate": "2026-11-24T04:12:46.259Z",
+      "hs_object_id": "430152747719",
+      "hs_task_body": "Score 80 (fit 55, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"We have 30 SDRs and replies are getting lost between tools. Want to see routing and CRM sync.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+      "hs_timestamp": "2026-11-24T05:12:41.095Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375923586751"
+    ],
+    "tasks_completed": [
+     "430152747719"
+    ],
+    "task_created": "430267087562"
+   }
+  },
+  "L07": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (bad_timing): sdr -> nurture",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "sdr",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606614044381",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T04:17:06.175Z",
+     "rejection_reason": "bad_timing",
+     "decision_queue": "sdr",
+     "decision_note": "Asked us to come back after their Q1 planning.",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-02-22"
+    }
+   },
+   "deal_updates": [],
+   "task_updates": [
+    {
+     "id": "430247339765",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 52 (fit 42, intent 10).\nWhy this queue: midmarket, low intent, SDR qualifies first.\nThey wrote: \"Attended the webinar. Interested in the HubSpot integration.\"\nRep decision: reject (bad_timing) (2026-11-24T04:17:06.175Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606614044381",
+   "stored": {
+    "contact": {
+     "id": "606614044381",
+     "accepted_at": null,
+     "company": "Fjordsoft",
+     "createdate": "2026-11-24T04:13:13.863Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "sara@fjordsoft.example.com",
+     "firstname": "Sara",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606614044381",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:15:56.576Z",
+     "lastname": "Lindqvist",
+     "lifecyclestage": "lead",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "sdr"
+    },
+    "deals": [],
+    "tasks": [
+     {
+      "id": "430247339765",
+      "hs_createdate": "2026-11-24T04:13:15.141Z",
+      "hs_lastmodifieddate": "2026-11-24T04:13:17.329Z",
+      "hs_object_id": "430247339765",
+      "hs_task_body": "Score 52 (fit 42, intent 10).\nWhy this queue: midmarket, low intent, SDR qualifies first.\nThey wrote: \"Attended the webinar. Interested in the HubSpot integration.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+      "hs_timestamp": "2026-11-25T04:13:12.918Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [],
+    "tasks_completed": [
+     "430247339765"
+    ],
+    "task_created": null
+   }
+  },
+  "L04": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (no_budget): smb_ae -> nurture",
+   "decision": "reject",
+   "reason": "no_budget",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": {
+    "id": "606874903245",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T04:17:09.019Z",
+     "rejection_reason": "no_budget",
+     "decision_queue": "smb_ae",
+     "decision_note": "",
+     "routed_to": "nurture",
+     "hs_lead_status": "BAD_TIMING",
+     "recycle_date": "2027-05-23"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375866295025",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "no_budget",
+      "closedate": "2026-11-24T04:17:09.019Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430573137631",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 53 (fit 33, intent 20).\nWhy this queue: smb, high intent.\nThey wrote: \"Is there a plan for a small team? Two salespeople.\"\nRep decision: reject (no_budget) (2026-11-24T04:17:09.019Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606874903245",
+   "stored": {
+    "contact": {
+     "id": "606874903245",
+     "accepted_at": null,
+     "company": "Taller Verde",
+     "createdate": "2026-11-24T04:12:56.146Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "carlos@tallerverde.example.com",
+     "firstname": "Carlos",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606874903245",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:15:45.726Z",
+     "lastname": "Ruiz",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375866295025",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T04:12:55.120Z",
+      "createdate": "2026-11-24T04:12:57.395Z",
+      "dealname": "Taller Verde: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:06.376Z",
+      "hs_object_id": "375866295025",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430573137631",
+      "hs_createdate": "2026-11-24T04:12:58.100Z",
+      "hs_lastmodifieddate": "2026-11-24T04:12:59.608Z",
+      "hs_object_id": "430573137631",
+      "hs_task_body": "Score 53 (fit 33, intent 20).\nWhy this queue: smb, high intent.\nThey wrote: \"Is there a plan for a small team? Two salespeople.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Carlos Ruiz, Taller Verde",
+      "hs_timestamp": "2026-11-24T08:12:55.120Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375866295025"
+    ],
+    "tasks_completed": [
+     "430573137631"
+    ],
+    "task_created": null
+   }
+  },
+  "L12": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "reject (spam_or_competitor): smb_ae -> disqualified",
+   "decision": "reject",
+   "reason": "spam_or_competitor",
+   "from": "smb_ae",
+   "to": "disqualified",
+   "contact_update": {
+    "id": "606614044398",
+    "properties": {
+     "rep_decision": "reject",
+     "rejected_at": "2026-11-24T04:17:12.460Z",
+     "rejection_reason": "spam_or_competitor",
+     "decision_queue": "smb_ae",
+     "decision_note": "",
+     "routed_to": "disqualified",
+     "hs_lead_status": "UNQUALIFIED"
+    }
+   },
+   "deal_updates": [
+    {
+     "id": "375893308092",
+     "properties": {
+      "dealstage": "closedlost",
+      "closed_lost_reason": "spam_or_competitor",
+      "closedate": "2026-11-24T04:17:12.460Z"
+     }
+    }
+   ],
+   "task_updates": [
+    {
+     "id": "430256271052",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"\nRep decision: reject (spam_or_competitor) (2026-11-24T04:17:12.460Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": false,
+   "write": true,
+   "contact_id": "606614044398",
+   "stored": {
+    "contact": {
+     "id": "606614044398",
+     "accepted_at": null,
+     "company": "PixelCrate",
+     "createdate": "2026-11-24T04:13:36.951Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "ben@pixelcrate.example.com",
+     "firstname": "Ben",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606614044398",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:16:15.304Z",
+     "lastname": "Taylor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375893308092",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T04:13:35.878Z",
+      "createdate": "2026-11-24T04:13:38.974Z",
+      "dealname": "PixelCrate: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:47.997Z",
+      "hs_object_id": "375893308092",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430256271052",
+      "hs_createdate": "2026-11-24T04:13:39.687Z",
+      "hs_lastmodifieddate": "2026-11-24T04:13:41.603Z",
+      "hs_object_id": "430256271052",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+      "hs_timestamp": "2026-11-24T08:13:35.878Z"
+     }
+    ]
+   },
+   "written": {
+    "contact": true,
+    "deals_closed": [
+     "375893308092"
+    ],
+    "tasks_completed": [
+     "430256271052"
+    ],
+    "task_created": null
+   }
+  }
+ },
+ "bad": {
+  "no_reason": {
+   "http": 400,
+   "status": 400,
+   "errors": [
+    "reason required on reject: one of not_the_buyer, no_budget, bad_timing, too_small, duplicate, spam_or_competitor"
+   ]
+  },
+  "unknown_reason": {
+   "http": 400,
+   "status": 400,
+   "errors": [
+    "unknown reason \"too_expensive\": one of not_the_buyer, no_budget, bad_timing, too_small, duplicate, spam_or_competitor"
+   ]
+  },
+  "unknown_contact": {
+   "http": 404,
+   "status": 404,
+   "changed": false,
+   "message": "no contact with that email or id",
+   "decision": null,
+   "reason": null,
+   "from": null,
+   "to": null,
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": null,
+   "stored": null
+  },
+  "nurture": {
+   "http": 409,
+   "status": 409,
+   "changed": false,
+   "message": "contact is routed to nurture, not to a rep: nothing to accept or reject",
+   "decision": null,
+   "reason": null,
+   "from": null,
+   "to": null,
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": "606498011883",
+   "stored": {
+    "contact": {
+     "id": "606498011883",
+     "accepted_at": null,
+     "company": null,
+     "createdate": "2026-11-24T04:12:48.031Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "not.a.real.lead.l02@gmail.com",
+     "firstname": "Tom",
+     "hs_lead_status": null,
+     "hs_object_id": "606498011883",
+     "hubspot_owner_id": null,
+     "lastmodifieddate": "2026-11-24T04:15:38.657Z",
+     "lastname": "Becker",
+     "lifecyclestage": "subscriber",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "nurture"
+    },
+    "deals": [],
+    "tasks": []
+   }
+  },
+  "no_key": {
+   "http": 401,
+   "status": 401,
+   "error": "missing or wrong x-demo-key header"
+  },
+  "wrong_key": {
+   "http": 401,
+   "status": 401,
+   "error": "missing or wrong x-demo-key header"
+  }
+ },
+ "resend": {
+  "L03": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: accept at 2026-11-24T04:16:55.455Z; nothing changed",
+   "decision": "accept",
+   "reason": null,
+   "from": "enterprise_ae",
+   "to": "enterprise_ae",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": "606874903230",
+   "stored": {
+    "contact": {
+     "id": "606874903230",
+     "accepted_at": "2026-11-24T04:16:55.455Z",
+     "company": "Lumen Health",
+     "createdate": "2026-11-24T04:12:51.085Z",
+     "decision_note": "Discovery call booked.",
+     "decision_queue": "enterprise_ae",
+     "email": "priya@lumen-health.example.com",
+     "firstname": "Priya",
+     "hs_lead_status": "IN_PROGRESS",
+     "hs_object_id": "606874903230",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:16:57.887Z",
+     "lastname": "Nair",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": "accept",
+     "routed_to": "enterprise_ae"
+    },
+    "deals": [
+     {
+      "id": "375893307114",
+      "amount": "60000",
+      "closed_lost_reason": null,
+      "closedate": "2027-02-22T04:12:50.057Z",
+      "createdate": "2026-11-24T04:12:52.398Z",
+      "dealname": "Lumen Health: inbound (enterprise)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:02.655Z",
+      "hs_object_id": "375893307114",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430256269039",
+      "hs_createdate": "2026-11-24T04:12:53.147Z",
+      "hs_lastmodifieddate": "2026-11-24T04:16:56.170Z",
+      "hs_object_id": "430256269039",
+      "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"\nRep decision: accept (2026-11-24T04:16:55.455Z).",
+      "hs_task_completion_date": "2026-11-24T04:16:55.876Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+      "hs_timestamp": "2026-11-24T05:12:50.057Z"
+     }
+    ]
+   }
+  },
+  "L01": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (not_the_buyer) at 2026-11-24T04:17:01.166Z; nothing changed",
+   "decision": "reject",
+   "reason": "not_the_buyer",
+   "from": "midmarket_ae",
+   "to": "sdr",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": "606495986405",
+   "stored": {
+    "contact": {
+     "id": "606495986405",
+     "accepted_at": null,
+     "company": "Northwind Freight",
+     "createdate": "2026-11-24T04:12:42.183Z",
+     "decision_note": "She runs ops; the buyer is the CRO.",
+     "decision_queue": "midmarket_ae",
+     "email": "maya@northwind-freight.example.com",
+     "firstname": "Maya",
+     "hs_lead_status": "OPEN",
+     "hs_object_id": "606495986405",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:05.454Z",
+     "lastname": "Fischer",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": "2026-11-24T04:17:01.166Z",
+     "rejection_reason": "not_the_buyer",
+     "rep_decision": "reject",
+     "routed_to": "sdr"
+    },
+    "deals": [
+     {
+      "id": "375923586751",
+      "amount": "18000",
+      "closed_lost_reason": "not_the_buyer: She runs ops; the buyer is the CRO.",
+      "closedate": "2026-11-24T04:17:01.166Z",
+      "createdate": "2026-11-24T04:12:43.477Z",
+      "dealname": "Northwind Freight: inbound (midmarket)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T04:17:05.899Z",
+      "hs_object_id": "375923586751",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430152747719",
+      "hs_createdate": "2026-11-24T04:12:44.963Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:02.767Z",
+      "hs_object_id": "430152747719",
+      "hs_task_body": "Score 80 (fit 55, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"We have 30 SDRs and replies are getting lost between tools. Want to see routing and CRM sync.\"\nRep decision: reject (not_the_buyer) (2026-11-24T04:17:01.166Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:02.374Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+      "hs_timestamp": "2026-11-24T05:12:41.095Z"
+     },
+     {
+      "id": "430267087562",
+      "hs_createdate": "2026-11-24T04:17:03.700Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:05.565Z",
+      "hs_object_id": "430267087562",
+      "hs_task_body": "Rejected by midmarket_ae: not_the_buyer (2026-11-24T04:17:01.166Z).\nRep's note: \"She runs ops; the buyer is the CRO.\"\nFind the buyer at this company.",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[sdr] First touch: Maya Fischer, Northwind Freight",
+      "hs_timestamp": "2026-11-25T04:17:01.166Z"
+     }
+    ]
+   }
+  },
+  "L07": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (bad_timing) at 2026-11-24T04:17:06.175Z; nothing changed",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "sdr",
+   "to": "nurture",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": false,
+   "write": false,
+   "contact_id": "606614044381",
+   "stored": {
+    "contact": {
+     "id": "606614044381",
+     "accepted_at": null,
+     "company": "Fjordsoft",
+     "createdate": "2026-11-24T04:13:13.863Z",
+     "decision_note": "Asked us to come back after their Q1 planning.",
+     "decision_queue": "sdr",
+     "email": "sara@fjordsoft.example.com",
+     "firstname": "Sara",
+     "hs_lead_status": "BAD_TIMING",
+     "hs_object_id": "606614044381",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:08.269Z",
+     "lastname": "Lindqvist",
+     "lifecyclestage": "lead",
+     "minutes_to_first_touch": null,
+     "recycle_date": "2027-02-22",
+     "rejected_at": "2026-11-24T04:17:06.175Z",
+     "rejection_reason": "bad_timing",
+     "rep_decision": "reject",
+     "routed_to": "nurture"
+    },
+    "deals": [],
+    "tasks": [
+     {
+      "id": "430247339765",
+      "hs_createdate": "2026-11-24T04:13:15.141Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:06.933Z",
+      "hs_object_id": "430247339765",
+      "hs_task_body": "Score 52 (fit 42, intent 10).\nWhy this queue: midmarket, low intent, SDR qualifies first.\nThey wrote: \"Attended the webinar. Interested in the HubSpot integration.\"\nRep decision: reject (bad_timing) (2026-11-24T04:17:06.175Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:06.572Z",
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+      "hs_timestamp": "2026-11-25T04:13:12.918Z"
+     }
+    ]
+   }
+  }
+ },
+ "back": {
+  "L03": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: accept at 2026-11-24T04:16:55.455Z; nothing changed",
+   "decision": "accept",
+   "reason": null,
+   "from": "enterprise_ae",
+   "to": "enterprise_ae",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606874903230",
+   "stored": {
+    "contact": {
+     "id": "606874903230",
+     "accepted_at": "2026-11-24T04:16:55.455Z",
+     "company": "Lumen Health",
+     "createdate": "2026-11-24T04:12:51.085Z",
+     "decision_note": "Discovery call booked.",
+     "decision_queue": "enterprise_ae",
+     "email": "priya@lumen-health.example.com",
+     "firstname": "Priya",
+     "hs_lead_status": "IN_PROGRESS",
+     "hs_object_id": "606874903230",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:16:57.887Z",
+     "lastname": "Nair",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": "accept",
+     "routed_to": "enterprise_ae"
+    },
+    "deals": [
+     {
+      "id": "375893307114",
+      "amount": "60000",
+      "closed_lost_reason": null,
+      "closedate": "2027-02-22T04:12:50.057Z",
+      "createdate": "2026-11-24T04:12:52.398Z",
+      "dealname": "Lumen Health: inbound (enterprise)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:02.655Z",
+      "hs_object_id": "375893307114",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430256269039",
+      "hs_createdate": "2026-11-24T04:12:53.147Z",
+      "hs_lastmodifieddate": "2026-11-24T04:16:56.170Z",
+      "hs_object_id": "430256269039",
+      "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"\nRep decision: accept (2026-11-24T04:16:55.455Z).",
+      "hs_task_completion_date": "2026-11-24T04:16:55.876Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+      "hs_timestamp": "2026-11-24T05:12:50.057Z"
+     }
+    ]
+   }
+  },
+  "L09": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: accept at 2026-11-24T04:16:58.278Z; nothing changed",
+   "decision": "accept",
+   "reason": null,
+   "from": "enterprise_ae",
+   "to": "enterprise_ae",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606388329159",
+   "stored": {
+    "contact": {
+     "id": "606388329159",
+     "accepted_at": "2026-11-24T04:16:58.278Z",
+     "company": "Summit Insurance Group",
+     "createdate": "2026-11-24T04:13:22.018Z",
+     "decision_note": null,
+     "decision_queue": "enterprise_ae",
+     "email": "emily@summit-insure.example.com",
+     "firstname": "Emily",
+     "hs_lead_status": "IN_PROGRESS",
+     "hs_object_id": "606388329159",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:00.266Z",
+     "lastname": "Carter",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": "accept",
+     "routed_to": "enterprise_ae"
+    },
+    "deals": [
+     {
+      "id": "375923586763",
+      "amount": "60000",
+      "closed_lost_reason": null,
+      "closedate": "2027-02-22T04:13:20.985Z",
+      "createdate": "2026-11-24T04:13:23.257Z",
+      "dealname": "Summit Insurance Group: inbound (enterprise)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:30.891Z",
+      "hs_object_id": "375923586763",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430152748732",
+      "hs_createdate": "2026-11-24T04:13:23.956Z",
+      "hs_lastmodifieddate": "2026-11-24T04:16:59.297Z",
+      "hs_object_id": "430152748732",
+      "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"\nRep decision: accept (2026-11-24T04:16:58.278Z).",
+      "hs_task_completion_date": "2026-11-24T04:16:58.719Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+      "hs_timestamp": "2026-11-24T05:13:20.985Z"
+     }
+    ]
+   }
+  },
+  "L01": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (not_the_buyer) at 2026-11-24T04:17:01.166Z; nothing changed",
+   "decision": "reject",
+   "reason": "not_the_buyer",
+   "from": "midmarket_ae",
+   "to": "sdr",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606495986405",
+   "stored": {
+    "contact": {
+     "id": "606495986405",
+     "accepted_at": null,
+     "company": "Northwind Freight",
+     "createdate": "2026-11-24T04:12:42.183Z",
+     "decision_note": "She runs ops; the buyer is the CRO.",
+     "decision_queue": "midmarket_ae",
+     "email": "maya@northwind-freight.example.com",
+     "firstname": "Maya",
+     "hs_lead_status": "OPEN",
+     "hs_object_id": "606495986405",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:05.454Z",
+     "lastname": "Fischer",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": "2026-11-24T04:17:01.166Z",
+     "rejection_reason": "not_the_buyer",
+     "rep_decision": "reject",
+     "routed_to": "sdr"
+    },
+    "deals": [
+     {
+      "id": "375923586751",
+      "amount": "18000",
+      "closed_lost_reason": "not_the_buyer: She runs ops; the buyer is the CRO.",
+      "closedate": "2026-11-24T04:17:01.166Z",
+      "createdate": "2026-11-24T04:12:43.477Z",
+      "dealname": "Northwind Freight: inbound (midmarket)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T04:17:05.899Z",
+      "hs_object_id": "375923586751",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430152747719",
+      "hs_createdate": "2026-11-24T04:12:44.963Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:02.767Z",
+      "hs_object_id": "430152747719",
+      "hs_task_body": "Score 80 (fit 55, intent 25).\nWhy this queue: midmarket, high intent.\nThey wrote: \"We have 30 SDRs and replies are getting lost between tools. Want to see routing and CRM sync.\"\nRep decision: reject (not_the_buyer) (2026-11-24T04:17:01.166Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:02.374Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[midmarket_ae] First touch: Maya Fischer, Northwind Freight",
+      "hs_timestamp": "2026-11-24T05:12:41.095Z"
+     },
+     {
+      "id": "430267087562",
+      "hs_createdate": "2026-11-24T04:17:03.700Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:05.565Z",
+      "hs_object_id": "430267087562",
+      "hs_task_body": "Rejected by midmarket_ae: not_the_buyer (2026-11-24T04:17:01.166Z).\nRep's note: \"She runs ops; the buyer is the CRO.\"\nFind the buyer at this company.",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[sdr] First touch: Maya Fischer, Northwind Freight",
+      "hs_timestamp": "2026-11-25T04:17:01.166Z"
+     }
+    ]
+   }
+  },
+  "L07": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (bad_timing) at 2026-11-24T04:17:06.175Z; nothing changed",
+   "decision": "reject",
+   "reason": "bad_timing",
+   "from": "sdr",
+   "to": "nurture",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606614044381",
+   "stored": {
+    "contact": {
+     "id": "606614044381",
+     "accepted_at": null,
+     "company": "Fjordsoft",
+     "createdate": "2026-11-24T04:13:13.863Z",
+     "decision_note": "Asked us to come back after their Q1 planning.",
+     "decision_queue": "sdr",
+     "email": "sara@fjordsoft.example.com",
+     "firstname": "Sara",
+     "hs_lead_status": "BAD_TIMING",
+     "hs_object_id": "606614044381",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:08.269Z",
+     "lastname": "Lindqvist",
+     "lifecyclestage": "lead",
+     "minutes_to_first_touch": null,
+     "recycle_date": "2027-02-22",
+     "rejected_at": "2026-11-24T04:17:06.175Z",
+     "rejection_reason": "bad_timing",
+     "rep_decision": "reject",
+     "routed_to": "nurture"
+    },
+    "deals": [],
+    "tasks": [
+     {
+      "id": "430247339765",
+      "hs_createdate": "2026-11-24T04:13:15.141Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:06.933Z",
+      "hs_object_id": "430247339765",
+      "hs_task_body": "Score 52 (fit 42, intent 10).\nWhy this queue: midmarket, low intent, SDR qualifies first.\nThey wrote: \"Attended the webinar. Interested in the HubSpot integration.\"\nRep decision: reject (bad_timing) (2026-11-24T04:17:06.175Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:06.572Z",
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[sdr] First touch: Sara Lindqvist, Fjordsoft",
+      "hs_timestamp": "2026-11-25T04:13:12.918Z"
+     }
+    ]
+   }
+  },
+  "L04": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (no_budget) at 2026-11-24T04:17:09.019Z; nothing changed",
+   "decision": "reject",
+   "reason": "no_budget",
+   "from": "smb_ae",
+   "to": "nurture",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606874903245",
+   "stored": {
+    "contact": {
+     "id": "606874903245",
+     "accepted_at": null,
+     "company": "Taller Verde",
+     "createdate": "2026-11-24T04:12:56.146Z",
+     "decision_note": null,
+     "decision_queue": "smb_ae",
+     "email": "carlos@tallerverde.example.com",
+     "firstname": "Carlos",
+     "hs_lead_status": "BAD_TIMING",
+     "hs_object_id": "606874903245",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:11.048Z",
+     "lastname": "Ruiz",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": "2027-05-23",
+     "rejected_at": "2026-11-24T04:17:09.019Z",
+     "rejection_reason": "no_budget",
+     "rep_decision": "reject",
+     "routed_to": "nurture"
+    },
+    "deals": [
+     {
+      "id": "375866295025",
+      "amount": "4800",
+      "closed_lost_reason": "no_budget",
+      "closedate": "2026-11-24T04:17:09.019Z",
+      "createdate": "2026-11-24T04:12:57.395Z",
+      "dealname": "Taller Verde: inbound (smb)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T04:17:12.629Z",
+      "hs_object_id": "375866295025",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430573137631",
+      "hs_createdate": "2026-11-24T04:12:58.100Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:10.352Z",
+      "hs_object_id": "430573137631",
+      "hs_task_body": "Score 53 (fit 33, intent 20).\nWhy this queue: smb, high intent.\nThey wrote: \"Is there a plan for a small team? Two salespeople.\"\nRep decision: reject (no_budget) (2026-11-24T04:17:09.019Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:10.067Z",
+      "hs_task_priority": "MEDIUM",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[smb_ae] First touch: Carlos Ruiz, Taller Verde",
+      "hs_timestamp": "2026-11-24T08:12:55.120Z"
+     }
+    ]
+   }
+  },
+  "L12": {
+   "http": 200,
+   "status": 200,
+   "changed": false,
+   "message": "already recorded: reject (spam_or_competitor) at 2026-11-24T04:17:12.460Z; nothing changed",
+   "decision": "reject",
+   "reason": "spam_or_competitor",
+   "from": "smb_ae",
+   "to": "disqualified",
+   "contact_update": null,
+   "deal_updates": [],
+   "task_updates": [],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606614044398",
+   "stored": {
+    "contact": {
+     "id": "606614044398",
+     "accepted_at": null,
+     "company": "PixelCrate",
+     "createdate": "2026-11-24T04:13:36.951Z",
+     "decision_note": null,
+     "decision_queue": "smb_ae",
+     "email": "ben@pixelcrate.example.com",
+     "firstname": "Ben",
+     "hs_lead_status": "UNQUALIFIED",
+     "hs_object_id": "606614044398",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:17:14.501Z",
+     "lastname": "Taylor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": "2026-11-24T04:17:12.460Z",
+     "rejection_reason": "spam_or_competitor",
+     "rep_decision": "reject",
+     "routed_to": "disqualified"
+    },
+    "deals": [
+     {
+      "id": "375893308092",
+      "amount": "4800",
+      "closed_lost_reason": "spam_or_competitor",
+      "closedate": "2026-11-24T04:17:12.460Z",
+      "createdate": "2026-11-24T04:13:38.974Z",
+      "dealname": "PixelCrate: inbound (smb)",
+      "dealstage": "closedlost",
+      "hs_lastmodifieddate": "2026-11-24T04:17:16.786Z",
+      "hs_object_id": "375893308092",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430256271052",
+      "hs_createdate": "2026-11-24T04:13:39.687Z",
+      "hs_lastmodifieddate": "2026-11-24T04:17:13.918Z",
+      "hs_object_id": "430256271052",
+      "hs_task_body": "Score 75 (fit 40, intent 35).\nWhy this queue: smb, high intent.\nThey wrote: \"What's the price for 5 seats? Ready to buy if it's under $500/mo.\"\nRep decision: reject (spam_or_competitor) (2026-11-24T04:17:12.460Z).",
+      "hs_task_completion_date": "2026-11-24T04:17:13.468Z",
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "COMPLETED",
+      "hs_task_subject": "[smb_ae] First touch: Ben Taylor, PixelCrate",
+      "hs_timestamp": "2026-11-24T08:13:35.878Z"
+     }
+    ]
+   }
+  },
+  "L05": {
+   "http": 200,
+   "status": 200,
+   "changed": true,
+   "message": "accept: smb_ae -> smb_ae",
+   "decision": "accept",
+   "reason": null,
+   "from": "smb_ae",
+   "to": "smb_ae",
+   "contact_update": {
+    "id": "606840984284",
+    "properties": {
+     "rep_decision": "accept",
+     "accepted_at": "2026-11-24T04:17:36.823Z",
+     "decision_queue": "smb_ae",
+     "decision_note": "",
+     "hs_lead_status": "IN_PROGRESS"
+    }
+   },
+   "deal_updates": [],
+   "task_updates": [
+    {
+     "id": "430598423286",
+     "properties": {
+      "hs_task_status": "COMPLETED",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"\nRep decision: accept (2026-11-24T04:17:36.823Z)."
+     }
+    }
+   ],
+   "new_task": null,
+   "dry_run": true,
+   "write": false,
+   "contact_id": "606840984284",
+   "stored": {
+    "contact": {
+     "id": "606840984284",
+     "accepted_at": null,
+     "company": "BrightPath Learning",
+     "createdate": "2026-11-24T04:13:01.158Z",
+     "decision_note": null,
+     "decision_queue": null,
+     "email": "hannah@brightpath-edu.example.com",
+     "firstname": "Hannah",
+     "hs_lead_status": "NEW",
+     "hs_object_id": "606840984284",
+     "hubspot_owner_id": "104848122",
+     "lastmodifieddate": "2026-11-24T04:15:49.570Z",
+     "lastname": "Okafor",
+     "lifecyclestage": "opportunity",
+     "minutes_to_first_touch": null,
+     "recycle_date": null,
+     "rejected_at": null,
+     "rejection_reason": null,
+     "rep_decision": null,
+     "routed_to": "smb_ae"
+    },
+    "deals": [
+     {
+      "id": "375825561289",
+      "amount": "4800",
+      "closed_lost_reason": null,
+      "closedate": "2026-12-15T04:13:00.132Z",
+      "createdate": "2026-11-24T04:13:02.557Z",
+      "dealname": "BrightPath Learning: inbound (smb)",
+      "dealstage": "appointmentscheduled",
+      "hs_lastmodifieddate": "2026-11-24T04:14:09.100Z",
+      "hs_object_id": "375825561289",
+      "pipeline": "default"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "430598423286",
+      "hs_createdate": "2026-11-24T04:13:03.271Z",
+      "hs_lastmodifieddate": "2026-11-24T04:13:05.275Z",
+      "hs_object_id": "430598423286",
+      "hs_task_body": "Score 80 (fit 40, intent 40).\nWhy this queue: smb, high intent.\nThey wrote: \"Moving off spreadsheets this quarter. Can we talk this week?\"",
+      "hs_task_completion_date": null,
+      "hs_task_priority": "HIGH",
+      "hs_task_status": "NOT_STARTED",
+      "hs_task_subject": "[smb_ae] First touch: Hannah Okafor, BrightPath Learning",
+      "hs_timestamp": "2026-11-24T08:13:00.132Z"
+     }
+    ]
+   }
+  }
+ },
+ "watchdog": {
+  "execution_id": "245049",
+  "summary": "SLA watchdog 2026-11-24T04:17:41.583Z: 0 overdue first-touch tasks, 0 escalated now, 0 already escalated; 6 completed, 6 speed-to-lead recorded (median 4 min).",
+  "speed_records": [
+   {
+    "taskId": "430256271052",
+    "contactId": "606614044398",
+    "minutes": 4,
+    "completedAt": 1795493833468
+   },
+   {
+    "taskId": "430573137631",
+    "contactId": "606874903245",
+    "minutes": 4,
+    "completedAt": 1795493830067
+   },
+   {
+    "taskId": "430152748732",
+    "contactId": "606388329159",
+    "minutes": 4,
+    "completedAt": 1795493818719
+   },
+   {
+    "taskId": "430247339765",
+    "contactId": "606614044381",
+    "minutes": 4,
+    "completedAt": 1795493826572
+   },
+   {
+    "taskId": "430152747719",
+    "contactId": "606495986405",
+    "minutes": 4,
+    "completedAt": 1795493822374
+   },
+   {
+    "taskId": "430256269039",
+    "contactId": "606874903230",
+    "minutes": 4,
+    "completedAt": 1795493815876
+   }
+  ],
+  "checks": {
+   "watchdog: one manual execution of the watchdog workflow, succeeded; workflow still inactive": true,
+   "speed to lead: recorded for the tasks of the 2 accepted leads (L03, L09)": true,
+   "speed to lead: recorded for the 4 rejected leads' completed tasks too (a reject is a first touch)": true,
+   "speed to lead: minutes_to_first_touch in HubSpot = the watchdog's minutes, for L03 and L09": true,
+   "L01's new SDR task: watched, not overdue, not escalated": true
+  },
+  "back": {
+   "L03": {
+    "http": 200,
+    "status": 200,
+    "changed": false,
+    "message": "already recorded: accept at 2026-11-24T04:16:55.455Z; nothing changed",
+    "decision": "accept",
+    "reason": null,
+    "from": "enterprise_ae",
+    "to": "enterprise_ae",
+    "contact_update": null,
+    "deal_updates": [],
+    "task_updates": [],
+    "new_task": null,
+    "dry_run": true,
+    "write": false,
+    "contact_id": "606874903230",
+    "stored": {
+     "contact": {
+      "id": "606874903230",
+      "accepted_at": "2026-11-24T04:16:55.455Z",
+      "company": "Lumen Health",
+      "createdate": "2026-11-24T04:12:51.085Z",
+      "decision_note": "Discovery call booked.",
+      "decision_queue": "enterprise_ae",
+      "email": "priya@lumen-health.example.com",
+      "firstname": "Priya",
+      "hs_lead_status": "IN_PROGRESS",
+      "hs_object_id": "606874903230",
+      "hubspot_owner_id": "104848122",
+      "lastmodifieddate": "2026-11-24T04:17:45.370Z",
+      "lastname": "Nair",
+      "lifecyclestage": "opportunity",
+      "minutes_to_first_touch": "4",
+      "recycle_date": null,
+      "rejected_at": null,
+      "rejection_reason": null,
+      "rep_decision": "accept",
+      "routed_to": "enterprise_ae"
+     },
+     "deals": [
+      {
+       "id": "375893307114",
+       "amount": "60000",
+       "closed_lost_reason": null,
+       "closedate": "2027-02-22T04:12:50.057Z",
+       "createdate": "2026-11-24T04:12:52.398Z",
+       "dealname": "Lumen Health: inbound (enterprise)",
+       "dealstage": "appointmentscheduled",
+       "hs_lastmodifieddate": "2026-11-24T04:14:02.655Z",
+       "hs_object_id": "375893307114",
+       "pipeline": "default"
+      }
+     ],
+     "tasks": [
+      {
+       "id": "430256269039",
+       "hs_createdate": "2026-11-24T04:12:53.147Z",
+       "hs_lastmodifieddate": "2026-11-24T04:17:44.764Z",
+       "hs_object_id": "430256269039",
+       "hs_task_body": "Score 95 (fit 55, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Evaluating vendors for Q1. Need SSO and Salesforce, budget approved.\"\nRep decision: accept (2026-11-24T04:16:55.455Z).\nSpeed to lead: 4 min (completed 2026-11-24T04:16:55.876Z, recorded 2026-11-24T04:17:41.583Z).",
+       "hs_task_completion_date": "2026-11-24T04:16:55.876Z",
+       "hs_task_priority": "HIGH",
+       "hs_task_status": "COMPLETED",
+       "hs_task_subject": "[enterprise_ae] First touch: Priya Nair, Lumen Health",
+       "hs_timestamp": "2026-11-24T05:12:50.057Z"
+      }
+     ]
+    }
+   },
+   "L09": {
+    "http": 200,
+    "status": 200,
+    "changed": false,
+    "message": "already recorded: accept at 2026-11-24T04:16:58.278Z; nothing changed",
+    "decision": "accept",
+    "reason": null,
+    "from": "enterprise_ae",
+    "to": "enterprise_ae",
+    "contact_update": null,
+    "deal_updates": [],
+    "task_updates": [],
+    "new_task": null,
+    "dry_run": true,
+    "write": false,
+    "contact_id": "606388329159",
+    "stored": {
+     "contact": {
+      "id": "606388329159",
+      "accepted_at": "2026-11-24T04:16:58.278Z",
+      "company": "Summit Insurance Group",
+      "createdate": "2026-11-24T04:13:22.018Z",
+      "decision_note": null,
+      "decision_queue": "enterprise_ae",
+      "email": "emily@summit-insure.example.com",
+      "firstname": "Emily",
+      "hs_lead_status": "IN_PROGRESS",
+      "hs_object_id": "606388329159",
+      "hubspot_owner_id": "104848122",
+      "lastmodifieddate": "2026-11-24T04:17:45.370Z",
+      "lastname": "Carter",
+      "lifecyclestage": "opportunity",
+      "minutes_to_first_touch": "4",
+      "recycle_date": null,
+      "rejected_at": null,
+      "rejection_reason": null,
+      "rep_decision": "accept",
+      "routed_to": "enterprise_ae"
+     },
+     "deals": [
+      {
+       "id": "375923586763",
+       "amount": "60000",
+       "closed_lost_reason": null,
+       "closedate": "2027-02-22T04:13:20.985Z",
+       "createdate": "2026-11-24T04:13:23.257Z",
+       "dealname": "Summit Insurance Group: inbound (enterprise)",
+       "dealstage": "appointmentscheduled",
+       "hs_lastmodifieddate": "2026-11-24T04:14:30.891Z",
+       "hs_object_id": "375923586763",
+       "pipeline": "default"
+      }
+     ],
+     "tasks": [
+      {
+       "id": "430152748732",
+       "hs_createdate": "2026-11-24T04:13:23.956Z",
+       "hs_lastmodifieddate": "2026-11-24T04:17:44.764Z",
+       "hs_object_id": "430152748732",
+       "hs_task_body": "Score 100 (fit 60, intent 40).\nWhy this queue: enterprise, high intent.\nThey wrote: \"Need a call. Our current vendor contract ends in January.\"\nRep decision: accept (2026-11-24T04:16:58.278Z).\nSpeed to lead: 4 min (completed 2026-11-24T04:16:58.719Z, recorded 2026-11-24T04:17:41.583Z).",
+       "hs_task_completion_date": "2026-11-24T04:16:58.719Z",
+       "hs_task_priority": "HIGH",
+       "hs_task_status": "COMPLETED",
+       "hs_task_subject": "[enterprise_ae] First touch: Emily Carter, Summit Insurance Group",
+       "hs_timestamp": "2026-11-24T05:13:20.985Z"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

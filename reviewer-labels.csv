@@ -1,0 +1,21 @@
+id,queue,reason
+L01,midmarket_ae,420 staff; VP Sales requested a demo with a clear routing and sync need
+L02,nurture,Personal email; no company info; casual curiosity from newsletter
+L03,enterprise_ae,8500 staff; budget approved; active Q1 evaluation with named requirements
+L04,smb_ae,12-person company asking about a small-team plan
+L05,smb_ae,95 staff; clear project this quarter; wants a call this week
+L06,disqualified,Known competitor fishing for information on our stack
+L07,sdr,Webinar interest only; not clearly the buyer; needs qualifying
+L08,disqualified,Student doing thesis research; not a buyer
+L09,enterprise_ae,CRO at 3200 staff; replacing vendor in January; urgent
+L10,midmarket_ae,150 staff; demo request is clear intent even without a message
+L11,enterprise_ae,Security and DPA request signals late-stage enterprise procurement
+L12,smb_ae,25 staff; CEO ready to buy 5 seats under $500/mo
+L13,sdr,Not the buyer; gathering info for her boss; qualify first
+L14,midmarket_ae,600 staff; hard Q1 deadline for 10 new SDRs
+L15,midmarket_ae,280 staff; ops director with a clear lead-ownership pain
+L16,partnerships,CRM implementer wanting to resell or refer
+L17,enterprise_ae,15000 staff; global rollout and data residency questions
+L18,nurture,Webinar attendee with no message or stated need
+L19,enterprise_ae,Same account as L03; attach to the existing enterprise opportunity
+L20,disqualified,Test entry with junk name and test domain

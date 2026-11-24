@@ -1,0 +1,10 @@
+{
+  "name": "hubspot-n8n-inbound-crm",
+  "version": "1.0.0",
+  "description": "Inbound lead CRM on HubSpot + n8n, built and live-tested on synthetic data",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
