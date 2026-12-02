@@ -193,6 +193,159 @@ The first run of the rewritten reset stopped itself: its guard expected every co
 
 **The weekly schedule is off.** Switching it on only reads HubSpot, but it is still the owner's call. To switch it on: publish "Inbound CRM: funnel report" in n8n and remove the funnel inactive check in `deploy.py`'s `push()`.
 
+## Result, 1 Dec 2026 (feature 9: outbound reply hand-off)
+
+13 of 13 reply checks passed, then 24 of 24 outcome, watchdog and report checks. The agency is made up ("Wrenhollow Outbound"), and so are its 24 replies (`handoff-replies.csv`: 3 campaigns, every label, a resend of R01's reply, one personal gmail address, two out-of-office).
+
+Two runs, both on 1 Dec. **Live A:** `deploy.py` created the 8th workflow, "Inbound CRM: outbound reply hand-off", and pushed all 8 (live code matches, no export drift). The setup run (execution 339617) answered 201 for the 12 new contact fields, 409 for the 24 that already existed, and 200 twice for the two option lists it extends (`routed_to`, `decision_queue` gain `sales_manager` and `agency`); no record file keeps the setup run, so these counts are from its n8n execution. Then a reset, `replay_live.js` 14 of 14, and `handoff_live.js run` 13 of 13. **Live B:** a reset, `replay_live.js` 14 of 14, `handoff_live.js run` 13 of 13 again (the same lines as Live A, so the record holds this one), then `handoff_live.js outcomes`, six manual executions (watchdog `complete` 340993, `w1` 340994, `w2` 340995, `read` 340998; funnel report `r1` 341008, `r2` 341035) and `handoff_live.js check`. The hand-off workflow is active (webhook only, no schedule); the watchdog and the funnel report stayed inactive. The test clock for the watchdog and the report was 5 hours after the run's clock; each reply's made-up `received_at` is 10 to 300 minutes before that clock. Record: `handoff-live-2026-12-01.json`.
+
+`handoff_live.js run` (6 bad requests, the 24 replies twice, then a dry-run read-back per email):
+
+```
+run   no key             401 missing or wrong x-demo-key header
+run   wrong key          401 missing or wrong x-demo-key header
+run   no reply_id        400 reply_id required
+run   unknown label      400 label must be one of positive, info_request, wrong_person, neutral, negative, unsubscribe, out_of_office
+run   not a demo record  400 demo portal: email must be on example.com
+run   thread not a list  400 thread must be a list
+run   R01  200 kl-r-0001: hand-off to enterprise_ae (size)
+run   R02  200 kl-r-0002: hand-off to midmarket_ae (size)
+run   R03  200 kl-r-0003: hand-off to smb_ae (size)
+run   R04  200 kl-r-0004: hand-off to sdr (size unknown)
+run   R05  200 kl-r-0005: hand-off to midmarket_ae (contact)
+run   R06  200 kl-r-0006: hand-off to enterprise_ae (company)
+run   R07  200 kl-r-0007: hand-off to smb_ae (size)
+run   R08  200 kl-r-0008: hand-off to midmarket_ae (size)
+run   R09  200 kl-r-0009: hand-off to enterprise_ae (size)
+run   R10  200 kl-r-0010: added to the open hand-off of smb_ae
+run   R11  200 kl-r-0011: hand-off to midmarket_ae (company)
+run   R12  200 kl-r-0012: hand-off to sdr (size unknown)
+run   R13  200 kl-r-0013: hand-off to smb_ae (size)
+run   R14  200 kl-r-0014: hand-off to sdr (contact)
+run   R15  200 kl-r-0015: hand-off to sdr (size unknown)
+run   R16  200 kl-r-0016: wrong person, referral task for the agency
+run   R17  200 kl-r-0017: wrong person, referral task for the agency
+run   R18  200 kl-r-0018: negative, note only, agency do-not-contact
+run   R19  200 kl-r-0019: negative, note only, agency do-not-contact
+run   R20  200 kl-r-0020: unsubscribe, note only, agency do-not-contact
+run   R21  200 kl-r-0021: added to the open hand-off of smb_ae
+run   R22  200 ignored
+run   R23  200 ignored
+run   R24  200 kl-r-0001 already stored; nothing written
+PASS  6 bad requests: 401, 401, 400, 400, 400, 400, and no answer carries written
+PASS  pass 1: 24/24 answered 200, status and queue = offline replay
+PASS  R22 and R23 answered ignored, each with its reply_id and label (pass 1 and 2)
+PASS  14 hand-off tasks: expected subjects, due = received + answer time, priority MEDIUM (LOW for neutral)
+PASS  2 referral tasks
+PASS  19 notes created, 2 appended (R10's text is in R03's note)
+PASS  12 companies created, 0 for the gmail reply (R12 answered handoff, queue sdr)
+PASS  R05/R07/R14/R17: routed_to, lead_score, last_submission_id in the read-back = before
+PASS  the 15 new contacts have no last_submission_id
+PASS  R18, R19, R20, R21 have agency_do_not_contact = true
+PASS  R22: no contact exists (read-back answers handoff, write false, no stored contact)
+PASS  read-back: every email with a stored reply answers duplicate with its contact; no read-back wrote
+PASS  pass 2: 24/24 duplicate or ignored; read-back = after pass 1 (16 tasks, 19 notes, 21 log lines)
+```
+
+R05, R07, R14 and R17 are inbound leads from `leads.csv` who later replied to the agency: they kept their inbound queue, score and submission id. R22 and R23 are out-of-office replies, so R22 (a new person) has no contact at all.
+
+`handoff_live.js outcomes` (5 bad outcomes, 6 outcomes, the same 6 again, and one inbound decision to show the old path still answers; it then printed the six bodies for the manual runs, left out here and kept in the record under `outcomes.bodies`):
+
+```
+run   unknown outcome    400 outcome must be one of worked, meeting_booked, not_a_fit, wrong_person, already_in_pipeline, no_response_from_prospect
+run   missing reason     400 reason required for not_a_fit
+run   wrong handoff_id   409 no hand-off kl-r-9999 on this contact
+run   unknown contact    404 no contact with that email or id
+run   no key             401
+run   R01  200 meeting_booked: hand-off kl-r-0001 closed
+run   R02  200 worked: hand-off kl-r-0002 closed
+run   R03  200 not_a_fit: hand-off kl-r-0003 closed
+run   R09  200 wrong_person: hand-off kl-r-0009 closed, referral task for the agency
+run   R05  200 already_in_pipeline: hand-off kl-r-0005 closed
+run   R13  200 no_response_from_prospect: hand-off kl-r-0013 closed
+again R01  200 already recorded: meeting_booked at 2026-12-01T19:10:43.202Z; nothing changed
+again R02  200 already recorded: worked at 2026-12-01T19:10:45.659Z; nothing changed
+again R03  200 already recorded: not_a_fit at 2026-12-01T19:10:48.745Z; nothing changed
+again R09  200 already recorded: wrong_person at 2026-12-01T19:10:51.086Z; nothing changed
+again R05  200 already recorded: already_in_pipeline at 2026-12-01T19:10:55.063Z; nothing changed
+again R13  200 already recorded: no_response_from_prospect at 2026-12-01T19:10:57.548Z; nothing changed
+run   L03 dry-run accept: 200 accept: enterprise_ae -> enterprise_ae
+```
+
+`handoff_live.js check complete=340993 w1=340994 w2=340995 read=340998 r1=341008 r2=341035` (it also printed the inbound `SLA watchdog` summary line of w1 and w2; the record does not keep those two lines, so they are left out here):
+
+```
+run   w1  Hand-off watchdog 2026-12-02T00:05:59.255Z (test clock): 5 overdue hand-offs, 5 escalated now (5 manager tasks), 0 already escalated; 7 answered, 7 first answers recorded (median 25 min); 0 unreadable.
+run   w2  Hand-off watchdog 2026-12-02T00:05:59.255Z (test clock): 5 overdue hand-offs, 0 escalated now (0 manager tasks), 5 already escalated; 7 answered, 0 first answers recorded; 0 unreadable.
+run   r1  Outbound 21 replies, 14 hand-offs: 6 answered in time, 1 late, 5 open and overdue, 2 pending (in time 50%); median 25 min to first answer; 3 referrals; excluded non-demo: 0.
+run   r1  Inbound vs outbound, same window: inbound 19 leads, 14 MQL, first touch inside the SLA 0% (median n/a); outbound 21 replies, 14 hand-offs, first answer inside the deadline 50% (median 25 min).
+PASS  5 bad outcomes: unknown outcome 400, missing reason 400, wrong handoff_id 409, unknown contact 404, no key 401; none wrote
+PASS  6 outcomes stored (200, changed, contact written)
+PASS  6 rep tasks completed by them, each its own hand-off's
+PASS  1 referral task, from R09's wrong_person
+PASS  6 resends: 200, changed false, nothing written
+PASS  R05: rep_decision, decision_queue, routed_to unchanged by its outcome
+PASS  inbound accept for L03 (dry run): 200, the inbound shape (decision + deal_updates, no outcome)
+PASS  6 test runs: manual executions, all succeeded (complete, w1, w2, read of the watchdog; r1, r2 of the funnel report)
+PASS  complete: R08's rep task marked done
+PASS  w1: escalated exactly R04, R06, R07, R11, R12, 5 manager tasks
+PASS  read-back: the 5 are HIGH with one marker ending "priority was MEDIUM)."
+PASS  read-back: R14, R15 still LOW, no marker
+PASS  w2: escalated 0, created 0
+PASS  7 first answers recorded; minutes_to_first_answer = completed - received for 7/7
+PASS  inbound part of both watchdog summaries still starts "SLA watchdog "
+PASS  non-demo hand-off tasks touched: none
+PASS  report: outbound totals = the SQL recount (median minutes to first answer included)
+PASS  report: every campaign row = the SQL recount (3 campaigns)
+PASS  report: R12's hand-off is in revops-leaders (3 hand-offs); scope counted 19, excluded_non_demo 0
+PASS  report: r1 = r2 (outbound section and inbound keys)
+PASS  report: r1 and r2 made 0 writes (only search and batch-read nodes ran)
+PASS  funnel guard: R05, R07, R14, R17 are in the inbound rows
+PASS  funnel guard: none of the 15 outbound-only contacts is an inbound row or has a last_submission_id
+PASS  watchdog and funnel workflows are inactive (schedules off)
+info  non-demo hand-off tasks touched: none
+```
+
+The report's outbound section from r1, as tables. The record keeps the outbound section r1 returned but not its Markdown, so this is `outboundMarkdown()` from `handoff.js` (the function the workflow runs) applied to that saved section:
+
+| Campaign | Replies | Positive | Info request | Neutral | Wrong person | Negative | Unsubscribe | Hand-offs | Answered in time | Median min to first answer | Referrals |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| logistics-ops-q4 | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 8 | 4/8 (50%) | 35 | 0 |
+| revops-leaders | 8 | 0 | 4 | 0 | 2 | 2 | 0 | 3 | 1/3 (33%) | 25 | 3 |
+| founder-led-sales | 5 | 0 | 0 | 3 | 0 | 0 | 2 | 3 | 1/1 (100%) | 25 | 0 |
+| all | 21 | 8 | 4 | 3 | 2 | 2 | 2 | 14 | 6/12 (50%) | 25 | 3 |
+
+| Campaign | Worked | Meeting booked | Not a fit | Wrong person | Already in pipeline | No response from prospect | Answered, no outcome |
+|---|---|---|---|---|---|---|---|
+| logistics-ops-q4 | 1 | 1 | 1 | 0 | 1 | 0 | 1 |
+| revops-leaders | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| founder-led-sales | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| all | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+
+Scope: 19 agency contacts counted; 0 non-demo records left out. out_of_office replies are ignored at the door and not stored, so they are not counted.
+
+These numbers are test time, not a claim about any rep: the 25-minute median is how long after the made-up `received_at` times the live run completed the tasks, and the 5 overdue hand-offs are the ones the scenario left open on purpose. "Answered in time" counts only hand-offs that are due (2 neutral ones were still pending). The inbound side of the comparison line shows 0% (median n/a); that fits the scenario, which completes no inbound first-touch task, but the inbound watchdog lines of these runs were not saved, so no record shows it directly.
+
+**Code changed after these runs, and run again.** A final review on 2 Dec led to fixes in `handoff.js` and its glue files (listed in `README.md`, "Known limits"). The output printed in this section is from 1 Dec, before those fixes. The same steps were then run on 2 Dec with the fixed code: `deploy.py` pushed all 8 workflows (live code matches, no export drift), a reset (execution 348884), `replay_live.js` 14 of 14, `handoff_live.js run` 13 of 13, `handoff_live.js outcomes`, six manual executions (watchdog `complete` 349186, `w1` 349202, `w2` 349203, `read` 349204; funnel report `r1` 349205, `r2` 349208) and `handoff_live.js check` 24 of 24. The two `Hand-off watchdog` lines, the `Outbound` line and the comparison line carry the same numbers as on 1 Dec. One visible difference in the records: on 1 Dec the thread note of a second reply repeated the earlier agency emails, and on 2 Dec each of the two notes that hold two replies has every earlier email once. This run also printed the inbound watchdog lines: `w1` escalated 12 overdue first-touch tasks and completed none, which is why the inbound side of the comparison line is 0%. Record: `handoff-live-2026-12-02.json`.
+
+What this proved that the unit tests could not: HubSpot accepts a note linked to a contact with association type 202, and a PATCH of a property's options (the two new queue values). Both were unverified before Live A and both worked. No check failed in Live A or Live B.
+
+## Result, 1-2 Dec 2026 (the inbound checks again, with the hand-off deployed)
+
+Every earlier live check passes with all 8 workflows deployed, each after its own reset and replay: `replay_live.js` 14 of 14, `watchdog_live.js check` 13 of 13, `decision_live.js run` 16 of 16 then `watchdog <id>` 5 of 5, `hygiene_live.js check` 20 of 20 (and `lifted` 2 of 2), `funnel_live.js check` 15 of 15 with the same funnel numbers as 24 Nov (`funnel_page.js` rebuilt `funnel-report.html` from this run):
+
+```
+run   Funnel report 2026-12-03T10:41:23.482Z (since 2026-11-26T10:41:23.482Z): 300 leads -> 214 MQL -> 66 SQL -> 54 deals -> 16 won; SLA hit rate 74% (167/225); score predicts MQL->SQL: higher; excluded non-demo: 0.
+```
+
+Records: `replay-live-2026-12-01.json`, `replay-live-2026-12-02.json`, `watchdog-live-2026-12-01.json`, `decision-live-2026-12-01.json`, `hygiene-live-2026-12-02.json`, `funnel-live-2026-12-02.json`. The test portal now holds the 300 funnel leads and no hand-off records.
+
+Three things went wrong on the way:
+
+- **The decision check first gave 15 of 16.** It was run straight after the watchdog check without a reset of its own, and the watchdog check had already completed one of the tasks it expected open. From its own reset it passed 16 of 16. The order of the runs was wrong, not the workflow.
+- **The funnel seed failed twice, one post in 300 each time** (lead F293, then F175). Each answered 500 because HubSpot answered 429 "You have reached your secondly limit" at the routing workflow's "Find company" search, before anything was written. The routing workflow's code is the same as on `main`. Fix in the check script: `funnel_live.js seed` now retries a 500 once after 3 s and lists the leads it retried; the passing run retried F173 (`info  posts retried once after a 500: F173`). Its "0 flagged duplicate" and 300/300 offline-match checks still guard against a retry hiding a real fault.
+- **A hygiene prep was cut off** by a session stop part-way through; it was redone after a reset.
+
 ## Blind review of the routing (23 Nov 2026)
 
 A fresh Claude reviewer that never saw `RULES.md` or the code routed the 20 leads from the table alone, given only one-line queue meanings (no size cut-offs): `reviewer-labels.csv`. The rules agreed with it on 18 of 20; after the L13 fix they agree on **19 of 20**. These are AI labels, not hand labels; `routed_to_by_hand` stays empty for a human labeller.

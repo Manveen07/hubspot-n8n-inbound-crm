@@ -1,5 +1,5 @@
 // Run: node --test   (from this folder)
-// The shared-secret header on the two webhooks that listen (routing, rep decision). README, "Webhook key".
+// The shared-secret header on the three webhooks that listen (routing, rep decision, outbound hand-off). README, "Webhook key".
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -26,8 +26,8 @@ test("keyOk: the right key passes; missing, wrong, short, or a workflow deployed
   assert.equal(keyOk({ [WEBHOOK_KEY.header]: key }, ""), false);
 });
 
-// both listening webhooks: webhook -> Check key -> Key ok?; the false branch reaches only a 401 response (no HubSpot node)
-for (const [file, hook] of [["workflow.json", "Form submission"], ["decision-workflow.json", "Rep decision"]]) {
+// every listening webhook: webhook -> Check key -> Key ok?; the false branch reaches only a 401 response (no HubSpot node)
+for (const [file, hook] of [["workflow.json", "Form submission"], ["decision-workflow.json", "Rep decision"], ["handoff-workflow.json", "Agency reply"]]) {
   test(`${file}: a request without the right key gets 401 and reaches no HubSpot node; the repo holds no key or hash`, () => {
     const raw = fs.readFileSync(path.join(__dirname, file), "utf8");
     const w = JSON.parse(raw);

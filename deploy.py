@@ -1,27 +1,33 @@
-"""Builds the 7 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report) from this folder and pushes them through n8n's API.
+"""Builds the 8 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report, outbound reply
+hand-off) from this folder and pushes them through n8n's API.
 
 Source of truth: route.js + glue.js (the routing code), sla.js + sla_glue.js (the watchdog code),
 decision.js + decision_glue.js (the rep decision code), hygiene.js + hygiene_glue.js (the nightly hygiene code),
-funnel.js + funnel_glue.js (the weekly funnel report) and the node lists below. Never edit the workflows in the n8n UI;
+funnel.js + funnel_glue.js (the weekly funnel report), handoff.js + handoff_glue.js (the outbound reply hand-off)
+and the node lists below. Never edit the workflows in the n8n UI;
 change this file, run it, and commit. It re-reads each workflow after the push and checks the live code matches.
 Reads everything instance-specific from .env (never printed; key names in .env.example): N8N_URL, N8N_API_KEY,
-the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 7 workflow ids.
+the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 8 workflow ids.
 Where .env is: $INBOUND_ENV_FILE, else .env in this folder, else ../../.env. Run: python3 deploy.py
 A workflow id missing from .env: this file creates that workflow (inactive), prints the id to add, and stops.
+python3 deploy.py --export: offline, rebuilds every *-workflow.json export from this folder; never reads .env or calls n8n.
 """
 
 import json
 import os
+import sys
 import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# --export builds the exports offline: env() and call() refuse to run, cred() returns the placeholder
+OFFLINE = "--export" in sys.argv
 # .env key per workflow. The schedules of the watchdog (feature 5, hourly), hygiene (feature 7, nightly) and funnel
 # report (feature 8, weekly) stay OFF: this file never activates them, it is the owner's call; they run as manual
-# executions through n8n's MCP server. Rep decision (feature 6) is webhook only, no schedule, so it is kept ACTIVE
-# (a webhook listens only on an active workflow).
+# executions through n8n's MCP server. Rep decision (feature 6) and the outbound reply hand-off are webhook only, no
+# schedule, so they are kept ACTIVE (a webhook listens only on an active workflow).
 ID_KEYS = {
     "ROUTING_ID": "INBOUND_WF_ROUTING_ID",
     "SETUP_ID": "INBOUND_WF_SETUP_ID",
@@ -30,6 +36,7 @@ ID_KEYS = {
     "DECISION_ID": "INBOUND_WF_DECISION_ID",
     "HYGIENE_ID": "INBOUND_WF_HYGIENE_ID",
     "FUNNEL_ID": "INBOUND_WF_FUNNEL_ID",
+    "HANDOFF_ID": "INBOUND_WF_HANDOFF_ID",
 }
 FOLDER = "Inbound routing (portfolio demo)"
 # the exported *-workflow.json files carry this instead of the real credential, so they hold nothing instance-specific
@@ -47,6 +54,18 @@ QUEUES = [
     "partnerships",
     "nurture",
     "disqualified",
+    "sales_manager",  # outbound hand-off: tag of the manager task, never written to a contact by code
+    "agency",  # outbound hand-off: a new contact whose first reply is wrong_person
+]
+# outbound reply hand-off (handoff.js HANDOFF.repQueues + agencyQueue, HANDOFF.outcomes; a test checks the setup export)
+HANDOFF_QUEUES = QUEUES[:4] + ["agency"]
+HANDOFF_OUTCOMES = [
+    "worked",
+    "meeting_booked",
+    "not_a_fit",
+    "wrong_person",
+    "already_in_pipeline",
+    "no_response_from_prospect",
 ]
 SR = '$("Score and route").first().json'
 # feature 4: first-touch / last-touch attribution fields on the contact (written by glue.js via attribution() in route.js)
@@ -103,7 +122,15 @@ def funnel_code() -> str:
     return pure + "\n" + (HERE / "funnel_glue.js").read_text(encoding="utf-8")
 
 
-# ---------- shared-secret header on the two webhooks that listen (routing, rep decision) ----------
+def handoff_code(glue: str) -> str:
+    """handoff.js without its module.exports line, then the named glue file (one Code node of the hand-off workflow)."""
+    pure = (
+        (HERE / "handoff.js").read_text(encoding="utf-8").split("\nif (typeof module")[0]
+    )
+    return pure + "\n" + (HERE / glue).read_text(encoding="utf-8")
+
+
+# ---------- shared-secret header on the three webhooks that listen (routing, rep decision, outbound hand-off) ----------
 # The caller sends INBOUND_DEMO_WEBHOOK_KEY (repo .env) as `x-demo-key`. The workflow holds only the key's SHA-256; the
 # exported copies in this repo hold a placeholder instead, so neither the key nor its hash is ever committed.
 KEY_NAME = "INBOUND_DEMO_WEBHOOK_KEY"
@@ -169,6 +196,8 @@ def env_path() -> Path:
 
 
 def env() -> dict[str, str]:
+    if OFFLINE:
+        raise SystemExit("offline export must not read .env or call n8n")
     out = {}
     for line in env_path().read_text(encoding="utf-8").splitlines():
         if "=" in line and not line.lstrip().startswith("#"):
@@ -184,6 +213,8 @@ def workflow_id(var: str) -> str:
 
 def cred() -> dict:
     """The n8n credential every HubSpot node uses (an n8n "HubSpot App Token" credential, made in the n8n UI)."""
+    if OFFLINE:
+        return CRED_PLACEHOLDER
     e = env()
     cid, name = e.get("N8N_HUBSPOT_CRED_ID", ""), e.get("N8N_HUBSPOT_CRED_NAME", "")
     if not cid or not name:
@@ -195,6 +226,8 @@ def cred() -> dict:
 
 
 def call(method: str, path: str, body: dict | None = None) -> dict:
+    if OFFLINE:
+        raise SystemExit("offline export must not read .env or call n8n")
     e = env()
     req = urllib.request.Request(
         e["N8N_URL"].rstrip("/") + "/api/v1" + path,
@@ -743,6 +776,69 @@ PROPS = [
             "groupName": "contactinformation",
         },
     ),
+    # outbound reply hand-off: 12 contact fields (no company field). fields.md has a row for each.
+    *(
+        (
+            "contacts",
+            {
+                "name": name,
+                "label": label,
+                "description": desc,
+                "type": typ,
+                "fieldType": field_type,
+                "groupName": "contactinformation",
+            }
+            | (
+                {
+                    "options": [
+                        {"label": v, "value": v, "displayOrder": i}
+                        for i, v in enumerate(values)
+                    ]
+                }
+                if values
+                else {}
+            ),
+        )
+        for name, label, desc, typ, field_type, values in (
+            ("handoff_source", "Hand-off source", "agency on every contact the outbound agency handed over.",
+             "enumeration", "select", ["agency"]),
+            ("agency_reply_log", "Agency reply log", "One line per stored reply: reply_id|received|campaign|label, newest last, 200 lines kept.",
+             "string", "textarea", None),
+            ("handoff_id", "Hand-off id", "The reply_id that opened the latest hand-off.",
+             "string", "text", None),
+            ("handoff_status", "Hand-off status", "open while the rep owes an answer and outcome; closed once the outcome is recorded.",
+             "enumeration", "select", ["open", "closed"]),
+            ("handoff_queue", "Hand-off queue", "The queue the latest hand-off went to.",
+             "enumeration", "select", HANDOFF_QUEUES),
+            ("handoff_campaign", "Hand-off campaign", "Campaign of the latest hand-off.",
+             "string", "text", None),
+            ("handoff_note_id", "Hand-off note id", "HubSpot id of the latest hand-off's thread note.",
+             "string", "text", None),
+            ("minutes_to_first_answer", "Minutes to first answer", "Whole minutes from the reply to the rep completing the hand-off task. Written by the SLA watchdog.",
+             "number", "number", None),
+            ("handoff_outcome", "Hand-off outcome", "What came of the latest hand-off, recorded by the rep.",
+             "enumeration", "select", HANDOFF_OUTCOMES),
+            ("handoff_outcome_reason", "Hand-off outcome reason", "Free text, 500 characters.",
+             "string", "text", None),
+            ("handoff_outcome_at", "Hand-off outcome at", "When the outcome was recorded.",
+             "datetime", "date", None),
+        )
+    ),
+    (
+        "contacts",
+        {
+            "name": "agency_do_not_contact",
+            "label": "Agency do not contact",
+            "description": "true after a negative or unsubscribe reply to the outbound agency.",
+            "type": "bool",
+            "fieldType": "booleancheckbox",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": "Yes", "value": "true", "displayOrder": 0},
+                {"label": "No", "value": "false", "displayOrder": 1},
+            ],
+        },
+    ),
     (
         "companies",
         {
@@ -762,6 +858,13 @@ PROPS = [
 
 def setup_nodes() -> tuple[list[dict], dict]:
     defs = json.dumps([{"objectType": o, "def": d} for o, d in PROPS])
+    updates = json.dumps(
+        [
+            {"name": d["name"], "options": d["options"]}
+            for o, d in PROPS
+            if o == "contacts" and d["name"] in ("routed_to", "decision_queue")
+        ]
+    )
     nodes = [
         (
             {
@@ -786,17 +889,33 @@ def setup_nodes() -> tuple[list[dict], dict]:
             ),
             [440, 0],
         ),
+        # a create on a field that already exists fails (409, never-error) and leaves its old options:
+        # the selects that gained sales_manager and agency get the full new option list by a PATCH
+        (code("Option updates", f"return {updates}.map(u => ({{ json: u }}));"), [660, 0]),
+        (
+            hubspot(
+                "Update options",
+                "PATCH",
+                f"={{{{ '{API}/crm/v3/properties/contacts/' + $json.name }}}}",
+                j("{ options: $json.options }"),
+                never_error=True,
+            ),
+            [880, 0],
+        ),
     ]
     edges = [
         ("Run once", 0, "Property definitions"),
         ("Property definitions", 0, "Create property"),
+        ("Create property", 0, "Option updates"),
+        ("Option updates", 0, "Update options"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
 
 
 # ---------- reset: archive the demo records so the live replay can start clean ----------
-# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv and funnel-leads.csv (all on reserved example.com
-# subdomains) plus the smoke lead. Searches go 100 emails / 30 domains at a time, so the 300 funnel leads fit in one run.
+# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv, funnel-leads.csv and handoff-replies.csv (all on reserved
+# example.com subdomains, or a made-up not.a.real.lead.* gmail.com address) plus the smoke lead. Deals, tasks and notes linked to
+# those contacts go too. Searches go 100 emails / 30 domains at a time, so the 300 funnel leads fit in one run.
 # HubSpot archive = recycle bin, restorable for 90 days.
 SMOKE = {
     "email": "sam@smoketest-demo.example.com",
@@ -806,6 +925,7 @@ DEMO_CSVS = (
     "leads.csv",
     "hygiene-leads.csv",  # feature 7's extra messy leads
     "funnel-leads.csv",  # feature 8's 300 synthetic leads (funnel_data.js)
+    "handoff-replies.csv",  # outbound hand-off's 24 seeded replies (their notes are archived through the contacts)
 )
 
 DEMO_SEARCHES_JS = """
@@ -836,7 +956,7 @@ $('Find demo records').all().forEach((it, i) => {
 });
 const contacts = [...found.contacts];
 const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-const link_reads = chunk(contacts, 100).flatMap((ids) => ['deals', 'tasks'].map((to) => ({ to, inputs: ids.map((id) => ({ id })) })));
+const link_reads = chunk(contacts, 100).flatMap((ids) => ['deals', 'tasks', 'notes'].map((to) => ({ to, inputs: ids.map((id) => ({ id })) })));
 return [{ json: { contacts, companies: [...found.companies], more, link_reads } }];
 """
 
@@ -846,7 +966,7 @@ return $('Found').first().json.link_reads.map((r) => ({ json: r }));
 
 PLAN_ARCHIVE_JS = """
 const f = $('Found').first().json;
-const linked = { deals: new Set(), tasks: new Set() };
+const linked = { deals: new Set(), tasks: new Set(), notes: new Set() };
 if ($('Read links').isExecuted) {
   const plans = $('Link reads').all().map((i) => i.json);
   $('Read links').all().forEach((it, i) => {
@@ -856,7 +976,7 @@ if ($('Read links').isExecuted) {
   });
 }
 const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-const plan = { contacts: f.contacts, companies: f.companies, deals: [...linked.deals], tasks: [...linked.tasks] };
+const plan = { contacts: f.contacts, companies: f.companies, deals: [...linked.deals], tasks: [...linked.tasks], notes: [...linked.notes] };
 const batches = Object.entries(plan).flatMap(([objectType, ids]) => chunk(ids, 100).map((part) => ({ objectType, ids: part })));
 return [{ json: { counts: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.length])), batches, more: f.more } }];
 """
@@ -974,6 +1094,7 @@ def reset_nodes() -> tuple[list[dict], list]:
 # Hourly schedule (left OFF) + a test webhook that is only ever run as a manual execution while the workflow is inactive.
 # Test body: { now } moves the clock, { complete_task_ids } marks tasks done, { read_task_ids } reads tasks back.
 RUN = '$("Run settings").first().json'
+HO_PLAN = '$("Plan hand-offs").first().json'
 TASK_PROPS = [
     "hs_task_subject",
     "hs_task_status",
@@ -1004,7 +1125,7 @@ if (run.mode === 'complete') {
   return [{ json: { mode: 'complete', summary: `SLA watchdog test: marked ${done.length} tasks completed`, completed_task_ids: done } }];
 }
 const p = $('Plan').first().json;
-return [{ json: { ...p, wrote: { tasks: $('Update tasks').isExecuted, contacts: $('Update contacts').isExecuted } } }];
+return [{ json: { ...p, wrote: { tasks: $('Update tasks').isExecuted, contacts: $('Update contacts').isExecuted }, handoff: $('Plan hand-offs').first().json } }];
 """
 
 
@@ -1115,7 +1236,7 @@ def watchdog_nodes() -> tuple[list[dict], list]:
                 "POST",
                 f"{API}/crm/v3/objects/contacts/batch/read",
                 j(
-                    '{ properties: ["email", "createdate", "minutes_to_first_touch"], inputs: [...new Set(((($("Contacts of tasks").first().json.body || {}).results) || [])'
+                    '{ properties: ["email", "createdate", "minutes_to_first_touch", "handoff_id", "minutes_to_first_answer"], inputs:[...new Set(((($("Contacts of tasks").first().json.body || {}).results) || [])'
                     ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].map(id => ({ id })) }"
                 ),
                 never_error=True,
@@ -1154,7 +1275,44 @@ def watchdog_nodes() -> tuple[list[dict], list]:
             ),
             [3080, 100],
         ),
-        (code("Summary", WATCH_SUMMARY_JS), [3300, 200]),
+        # the outbound hand-offs: same reads, own plan; the manager task is created before the rep task gets its marker,
+        # so a run that dies in between repeats an escalation rather than losing one
+        (code("Plan hand-offs", handoff_code("handoff_sla_glue.js")), [3300, 200]),
+        (if_true("Manager tasks?", f"={{{{ {HO_PLAN}.task_creates.length > 0 }}}}"), [3520, 200]),
+        (
+            hubspot(
+                "Create manager tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/create",
+                j(
+                    f"{{ inputs: {HO_PLAN}.task_creates.map(t => t.contact_id ? {{ properties: t.properties,"
+                    ' associations: [{ to: { id: t.contact_id }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }] }] }'
+                    " : { properties: t.properties }) }"
+                ),
+            ),
+            [3740, 100],
+        ),
+        (if_true("Hand-off task updates?", f"={{{{ {HO_PLAN}.task_updates.length > 0 }}}}"), [3960, 200]),
+        (
+            hubspot(
+                "Update hand-off tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/update",
+                j(f"{{ inputs: {HO_PLAN}.task_updates }}"),
+            ),
+            [4180, 100],
+        ),
+        (if_true("Hand-off contact updates?", f"={{{{ {HO_PLAN}.contact_updates.length > 0 }}}}"), [4400, 200]),
+        (
+            hubspot(
+                "Update hand-off contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/update",
+                j(f"{{ inputs: {HO_PLAN}.contact_updates }}"),
+            ),
+            [4620, 100],
+        ),
+        (code("Summary", WATCH_SUMMARY_JS), [4840, 200]),
     ]
     edges = [
         ("Every hour", 0, "Run settings"),
@@ -1177,8 +1335,18 @@ def watchdog_nodes() -> tuple[list[dict], list]:
         ("Task updates?", 1, "Contact updates?"),
         ("Update tasks", 0, "Contact updates?"),
         ("Contact updates?", 0, "Update contacts"),
-        ("Contact updates?", 1, "Summary"),
-        ("Update contacts", 0, "Summary"),
+        ("Contact updates?", 1, "Plan hand-offs"),
+        ("Update contacts", 0, "Plan hand-offs"),
+        ("Plan hand-offs", 0, "Manager tasks?"),
+        ("Manager tasks?", 0, "Create manager tasks"),
+        ("Manager tasks?", 1, "Hand-off task updates?"),
+        ("Create manager tasks", 0, "Hand-off task updates?"),
+        ("Hand-off task updates?", 0, "Update hand-off tasks"),
+        ("Hand-off task updates?", 1, "Hand-off contact updates?"),
+        ("Update hand-off tasks", 0, "Hand-off contact updates?"),
+        ("Hand-off contact updates?", 0, "Update hand-off contacts"),
+        ("Hand-off contact updates?", 1, "Summary"),
+        ("Update hand-off contacts", 0, "Summary"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
 
@@ -1239,11 +1407,163 @@ return [{ json: { ...d, written: {
 """
 
 
-def assoc_inputs(kind: str) -> str:
+def assoc_inputs(kind: str, node: str = "Read contact") -> str:
     return (
-        f'((($("Read contact").first().json.body || {{}}).associations || {{}}).{kind} || {{ results: [] }})'
+        f'((($("{node}").first().json.body || {{}}).associations || {{}}).{kind} || {{ results: [] }})'
         ".results.map(a => ({ id: String(a.id) }))"
     )
+
+
+# ---------- the rep's outcome for an outbound hand-off: its own branch of the rep decision webhook ----------
+# POST /webhook/inbound-rep-decision { email | contact_id, handoff_id, outcome, reason, dry_run }. A body with handoff_id or
+# outcome takes this branch; any other body takes the inbound accept / reject path, unchanged. Reads by id or email (not
+# search); writes the rep task and the referral first and the contact last (its handoff_outcome makes a resend a no-op).
+DOUT = '$("Decide outcome").first().json'
+OUTCOME_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "company",
+    "routed_to",
+    "hubspot_owner_id",
+    "handoff_source",
+    "handoff_id",
+    "handoff_status",
+    "handoff_queue",
+    "handoff_campaign",
+    "handoff_outcome",
+    "handoff_outcome_reason",
+    "handoff_outcome_at",
+]
+
+CHECK_OUTCOME_JS = """
+return [{ json: validateOutcome($('Rep decision').first().json.body || {}) }];
+"""
+
+OUTCOME_RESPONSE_JS = """
+const d = $('Decide outcome').first().json;
+const ran = (n) => $(n).isExecuted;
+return [{ json: { ...d, written: {
+  contact: ran('Update hand-off contact'),
+  tasks_completed: ran('Complete hand-off tasks') ? d.task_updates.map((x) => x.id) : [],
+  referral_task: ran('Create referral task') ? String($('Create referral task').first().json.id) : null,
+} } }];
+"""
+
+
+def outcome_nodes() -> tuple[list[tuple[dict, list[int]]], list]:
+    contact_url = (
+        f"={{{{ '{API}/crm/v3/objects/contacts/' + encodeURIComponent($json.contact_id || $json.email)"
+        " + '?' + ($json.contact_id ? '' : 'idProperty=email&')"
+        f" + 'properties={','.join(OUTCOME_CONTACT_PROPS)}&associations=tasks' }}}}"
+    )
+    y = 800
+    nodes = [
+        (
+            if_true(
+                "Hand-off outcome?",
+                "={{ Boolean($json.body && typeof $json.body === 'object'"
+                " && ('handoff_id' in $json.body || 'outcome' in $json.body)) }}",
+            ),
+            [150, 680],
+        ),
+        (
+            code(
+                "Check outcome",
+                handoff_code("handoff_outcome_glue.js").split("\n// ---- n8n glue")[0]
+                + CHECK_OUTCOME_JS,
+            ),
+            [220, y],
+        ),
+        (if_true("Outcome valid?", "={{ $json.ok }}"), [440, y]),
+        (
+            respond(
+                "Respond 400 outcome", j("{ status: 400, errors: $json.errors }"), 400
+            ),
+            [660, y + 200],
+        ),
+        (
+            hubspot("Read hand-off contact", "GET", contact_url, never_error=True),
+            [660, y],
+        ),
+        (
+            hubspot(
+                "Read hand-off tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(DECISION_TASK_PROPS)}, inputs: {assoc_inputs('tasks', 'Read hand-off contact')} }}"
+                ),
+                never_error=True,
+            ),
+            [880, y],
+        ),
+        (code("Decide outcome", handoff_code("handoff_outcome_glue.js")), [1100, y]),
+        (if_true("Write outcome?", "={{ $json.write }}"), [1320, y]),
+        (
+            respond("Respond outcome", j("$json"), "={{ $json.status }}"),
+            [1540, y + 200],
+        ),
+        (
+            if_true(
+                "Outcome task updates?", f"={{{{ {DOUT}.task_updates.length > 0 }}}}"
+            ),
+            [1540, y],
+        ),
+        (
+            hubspot(
+                "Complete hand-off tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/update",
+                j(f"{{ inputs: {DOUT}.task_updates }}"),
+            ),
+            [1760, y - 100],
+        ),
+        (if_true("Referral?", f"={{{{ Boolean({DOUT}.new_task) }}}}"), [1980, y]),
+        (
+            hubspot(
+                "Create referral task",
+                "POST",
+                f"{API}/crm/v3/objects/tasks",
+                j(
+                    f'{{ properties: {DOUT}.new_task, associations: [{{ to: {{ id: {DOUT}.contact_id }}, types: [{{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }}] }}] }}'
+                ),
+            ),
+            [2200, y - 100],
+        ),
+        (
+            hubspot(
+                "Update hand-off contact",
+                "PATCH",
+                f"={API}/crm/v3/objects/contacts/{{{{ {DOUT}.contact_id }}}}",
+                j(f"{{ properties: {DOUT}.contact_update.properties }}"),
+            ),
+            [2420, y],
+        ),
+        (code("Build outcome response", OUTCOME_RESPONSE_JS), [2640, y]),
+        (respond("Respond outcome recorded", j("$json")), [2860, y]),
+    ]
+    edges = [
+        ("Hand-off outcome?", 0, "Check outcome"),
+        ("Hand-off outcome?", 1, "Check decision"),
+        ("Check outcome", 0, "Outcome valid?"),
+        ("Outcome valid?", 0, "Read hand-off contact"),
+        ("Outcome valid?", 1, "Respond 400 outcome"),
+        ("Read hand-off contact", 0, "Read hand-off tasks"),
+        ("Read hand-off tasks", 0, "Decide outcome"),
+        ("Decide outcome", 0, "Write outcome?"),
+        ("Write outcome?", 0, "Outcome task updates?"),
+        ("Write outcome?", 1, "Respond outcome"),
+        ("Outcome task updates?", 0, "Complete hand-off tasks"),
+        ("Outcome task updates?", 1, "Referral?"),
+        ("Complete hand-off tasks", 0, "Referral?"),
+        ("Referral?", 0, "Create referral task"),
+        ("Referral?", 1, "Update hand-off contact"),
+        ("Create referral task", 0, "Update hand-off contact"),
+        ("Update hand-off contact", 0, "Build outcome response"),
+        ("Build outcome response", 0, "Respond outcome recorded"),
+    ]
+    return nodes, edges
 
 
 def decision_nodes() -> tuple[list[dict], list]:
@@ -1252,6 +1572,7 @@ def decision_nodes() -> tuple[list[dict], list]:
         " + '?' + ($json.contact_id ? '' : 'idProperty=email&')"
         f" + 'properties={','.join(DECISION_CONTACT_PROPS)}&associations=deals,tasks' }}}}"
     )
+    out_nodes, out_edges = outcome_nodes()
     nodes = [
         (
             {
@@ -1360,12 +1681,14 @@ def decision_nodes() -> tuple[list[dict], list]:
         ),
         (code("Build response", DECISION_RESPONSE_JS), [3300, 100]),
         (respond("Respond decided", j("$json")), [3520, 100]),
+        *out_nodes,
     ]
     edges = [
         ("Rep decision", 0, "Check key"),
         ("Check key", 0, "Key ok?"),
-        ("Key ok?", 0, "Check decision"),
+        ("Key ok?", 0, "Hand-off outcome?"),
         ("Key ok?", 1, "Respond 401"),
+        *out_edges,
         ("Check decision", 0, "Valid?"),
         ("Valid?", 0, "Read contact"),
         ("Valid?", 1, "Respond 400"),
@@ -1884,6 +2207,42 @@ const m = dealMoves(run.close_deals, { deals: rd.results || [], dealContacts, co
 return [{ json: { mode: 'close_deals', ...m } }];
 """
 
+# the outbound section, after "Report": agency contacts by one search filter (no email filter: R12's gmail contact must be
+# found; outboundReport does the demo check in code), then batch reads by id. Reads only.
+OUTBOUND_SEARCH = j(
+    '{ filterGroups: [{ filters: [{ propertyName: "handoff_source", operator: "EQ", value: "agency" }] }],'
+    ' properties: ["email"], limit: 100 }'
+)
+OUTBOUND_CONTACT_PROPS = [
+    "email",
+    "handoff_source",
+    "agency_reply_log",
+    "handoff_id",
+    "handoff_status",
+    "handoff_campaign",
+    "handoff_outcome",
+    "minutes_to_first_answer",
+]
+OUTBOUND_TASK_PROPS = [
+    "hs_task_subject",
+    "hs_task_status",
+    "hs_task_body",
+    "hs_timestamp",
+    "hs_task_completion_date",
+]
+OUTBOUND_INPUTS = '$("Outbound ids").first().json.ids.map(id => ({ id }))'
+OUTBOUND_TASK_INPUTS = (
+    '[...new Set(((($("Outbound task links").first().json.body || {}).results) || [])'
+    ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].slice(0, 100).map(id => ({ id }))"
+)
+
+OUTBOUND_IDS_JS = """
+const r = $('Find outbound contacts').first().json;
+if (r.statusCode !== 200) throw new Error(`Find outbound contacts: HubSpot answered ${r.statusCode}`);
+const b = r.body || {};
+return [{ json: { ids: [...new Set((b.results || []).map((x) => String(x.id)))], total: Number(b.total || 0) } }];
+"""
+
 MOVES_SUMMARY_JS = """
 const m = $('Plan moves').first().json;
 const moved = $('Move deals').isExecuted ? ($('Move deals').first().json.results || []).map((d) => ({ id: String(d.id), dealstage: d.properties?.dealstage })) : [];
@@ -1995,6 +2354,54 @@ def funnel_nodes() -> tuple[list[dict], list]:
             [2860, 200],
         ),
         (code("Report", funnel_code()), [3080, 400]),
+        # outbound section: reads only
+        (
+            hubspot(
+                "Find outbound contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/search",
+                OUTBOUND_SEARCH,
+                never_error=True,
+            ),
+            [3300, 400],
+        ),
+        (code("Outbound ids", OUTBOUND_IDS_JS), [3520, 400]),
+        (if_true("Any outbound?", "={{ $json.ids.length > 0 }}"), [3740, 400]),
+        (
+            hubspot(
+                "Read outbound contacts",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(OUTBOUND_CONTACT_PROPS)}, inputs: {OUTBOUND_INPUTS} }}"
+                ),
+                never_error=True,
+            ),
+            [3960, 300],
+        ),
+        (
+            hubspot(
+                "Outbound task links",
+                "POST",
+                f"{API}/crm/v4/associations/contacts/tasks/batch/read",
+                j(f"{{ inputs: {OUTBOUND_INPUTS} }}"),
+                never_error=True,
+            ),
+            [4180, 300],
+        ),
+        (
+            hubspot(
+                "Read outbound tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(OUTBOUND_TASK_PROPS)}, inputs: {OUTBOUND_TASK_INPUTS} }}"
+                ),
+                never_error=True,
+            ),
+            [4400, 300],
+        ),
+        (code("Outbound section", handoff_code("handoff_report_glue.js")), [4620, 400]),
         # test path: move demo deals to closed won / lost (guarded in dealMoves: every contact on the deal is example.com)
         (
             hubspot(
@@ -2063,6 +2470,14 @@ def funnel_nodes() -> tuple[list[dict], list]:
         ("Any deals or tasks?", 1, "Report"),
         ("Plan record reads", 0, "Read records"),
         ("Read records", 0, "Report"),
+        ("Report", 0, "Find outbound contacts"),
+        ("Find outbound contacts", 0, "Outbound ids"),
+        ("Outbound ids", 0, "Any outbound?"),
+        ("Any outbound?", 0, "Read outbound contacts"),
+        ("Any outbound?", 1, "Outbound section"),
+        ("Read outbound contacts", 0, "Outbound task links"),
+        ("Outbound task links", 0, "Read outbound tasks"),
+        ("Read outbound tasks", 0, "Outbound section"),
         ("Deal contacts", 0, "Read deals to move"),
         ("Read deals to move", 0, "Deal contact emails"),
         ("Deal contact emails", 0, "Plan moves"),
@@ -2070,6 +2485,324 @@ def funnel_nodes() -> tuple[list[dict], list]:
         ("Any moves?", 0, "Move deals"),
         ("Any moves?", 1, "Moves summary"),
         ("Move deals", 0, "Moves summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- outbound reply hand-off ----------
+# POST /webhook/outbound-reply-handoff { reply_id, received_at, campaign, label, email, ..., thread, dry_run }, behind the
+# shared key. Reads the contact by email with a GET (not a search), so a resend seconds later sees the first write.
+# Write order: company, contact, note, tasks, then the contact's hand-off fields last: its agency_reply_log line is what
+# makes a resend a duplicate, so it is written only after everything else landed.
+HPLAN_JSON = '$("Plan").first().json'
+HREPLY = '$("Check reply").first().json.reply'
+HANDOFF_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "jobtitle",
+    "company",
+    "routed_to",
+    "hubspot_owner_id",
+    "lead_score",
+    "last_submission_id",
+    "rep_decision",
+    "decision_queue",
+    # the 12 hand-off fields
+    "handoff_source",
+    "agency_reply_log",
+    "handoff_id",
+    "handoff_status",
+    "handoff_queue",
+    "handoff_campaign",
+    "handoff_note_id",
+    "minutes_to_first_answer",
+    "handoff_outcome",
+    "handoff_outcome_reason",
+    "handoff_outcome_at",
+    "agency_do_not_contact",
+]
+HANDOFF_TASK_PROPS = [
+    "hs_task_subject",
+    "hs_task_status",
+    "hs_task_priority",
+    "hs_task_body",
+    "hs_timestamp",
+    "hs_task_completion_date",
+]
+HCONTACT_ID = '$("Upsert contact").first().json.results[0].id'
+# the company this contact belongs to: the one found, or the one just created
+HCOMPANY_ID = f'({HPLAN_JSON}.company.id || ($("Create company").isExecuted ? $("Create company").first().json.id : ""))'
+
+CHECK_REPLY_JS = """
+return [{ json: validateReply($('Agency reply').first().json.body || {}, Date.now()) }];
+"""
+
+# R5: handoff_note_id is set only when the plan says the created note is a hand-off's thread
+MARK_BODY = j(
+    f"{{ properties: Object.assign({{}}, {HPLAN_JSON}.contact_mark,"
+    f' {HPLAN_JSON}.note_sets_handoff_note_id && $("Create note").isExecuted ? {{ handoff_note_id: String($("Create note").first().json.id) }} : {{}}) }}'
+)
+
+HANDOFF_RESPONSE_JS = """
+const p = $('Plan').first().json;
+const ran = (n) => $(n).isExecuted;
+const companyId = p.company.id || (ran('Create company') ? String($('Create company').first().json.id) : null);
+const noteId = ran('Create note') ? String($('Create note').first().json.id) : ran('Append note') ? String(p.note.id) : null;
+return [{ json: { ...p, written: {
+  company_id: companyId,
+  contact_id: String($('Upsert contact').first().json.results[0].id),
+  note_id: noteId,
+  task_ids: ran('Create tasks') ? ($('Create tasks').first().json.results || []).map((t) => String(t.id)) : [],
+} } }];
+"""
+
+
+def handoff_nodes() -> tuple[list[dict], list]:
+    contact_url = (
+        f"={{{{ '{API}/crm/v3/objects/contacts/' + encodeURIComponent({HREPLY}.email)"
+        f" + '?idProperty=email&properties={','.join(HANDOFF_CONTACT_PROPS)}&associations=tasks,notes' }}}}"
+    )
+    company_search = j(
+        f'{{ filterGroups: [{{ filters: [{{ propertyName: "domain", operator: "EQ", value: {HREPLY}.company_domain }}] }}],'
+        ' properties: ["domain", "name", "account_queue", "numberofemployees"],'
+        ' sorts: [{ propertyName: "createdate", direction: "ASCENDING" }], limit: 1 }'
+    )
+    to_contact = lambda type_id: (  # noqa: E731
+        f'[{{ to: {{ id: {HCONTACT_ID} }}, types: [{{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: {type_id} }}] }}]'
+    )
+    nodes = [
+        (
+            {
+                "name": "Agency reply",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {
+                    "httpMethod": "POST",
+                    "path": "outbound-reply-handoff",
+                    "responseMode": "responseNode",
+                    "options": {},
+                },
+            },
+            [0, 300],
+        ),
+        *key_nodes(60, 300),
+        (
+            code(
+                "Check reply",
+                handoff_code("handoff_glue.js").split("\n// ---- n8n glue")[0]
+                + CHECK_REPLY_JS,
+            ),
+            [400, 300],
+        ),
+        (if_true("Valid?", "={{ $json.ok }}"), [620, 300]),
+        (
+            respond("Respond 400", j("{ status: 400, errors: $json.errors }"), 400),
+            [840, 520],
+        ),
+        (
+            if_true("Ignored?", "={{ $json.reply.label === 'out_of_office' }}"),
+            [840, 300],
+        ),
+        (
+            respond(
+                "Respond ignored",
+                j(
+                    '{ status: "ignored", reply_id: $json.reply.reply_id, label: $json.reply.label }'
+                ),
+                200,
+            ),
+            [1060, 520],
+        ),
+        (hubspot("Read contact", "GET", contact_url, never_error=True), [1060, 200]),
+        (
+            hubspot(
+                "Read tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/read",
+                j(
+                    f"{{ properties: {json.dumps(HANDOFF_TASK_PROPS)}, inputs: {assoc_inputs('tasks')} }}"
+                ),
+                never_error=True,
+            ),
+            [1280, 200],
+        ),
+        (
+            hubspot(
+                "Read notes",
+                "POST",
+                f"{API}/crm/v3/objects/notes/batch/read",
+                j(f'{{ properties: ["hs_note_body"], inputs: {assoc_inputs("notes")} }}'),
+                never_error=True,
+            ),
+            [1500, 200],
+        ),
+        # a free-mail reply has no domain: a search for domain EQ "" is a request the inbound side never sends
+        (
+            if_true(
+                "Has a domain?",
+                "={{ $('Check reply').first().json.reply.company_domain !== '' }}",
+            ),
+            [1720, 200],
+        ),
+        (
+            hubspot(
+                "Find company",
+                "POST",
+                f"{API}/crm/v3/objects/companies/search",
+                company_search,
+                never_error=True,
+            ),
+            [1940, 100],
+        ),
+        (hubspot("Get owner", "GET", f"{API}/crm/v3/owners/?limit=1"), [2160, 200]),
+        (code("Plan", handoff_code("handoff_glue.js")), [2380, 200]),
+        (if_true("Write?", "={{ $json.write }}"), [2600, 200]),
+        (respond("Respond", j("$json"), "={{ $json.http }}"), [2820, 420]),
+        # company first, contact second (same reason as the routing workflow: HubSpot's auto-create then links, not duplicates)
+        (
+            switch(
+                "Company action",
+                f"={{{{ {HPLAN_JSON}.company.action }}}}",
+                ["create", "update", "link"],
+                "none",
+            ),
+            [2820, 200],
+        ),
+        (
+            hubspot(
+                "Create company",
+                "POST",
+                f"{API}/crm/v3/objects/companies",
+                j(f"{{ properties: {HPLAN_JSON}.company.properties }}"),
+            ),
+            [3040, 60],
+        ),
+        (
+            hubspot(
+                "Update company",
+                "PATCH",
+                f"={API}/crm/v3/objects/companies/{{{{ {HPLAN_JSON}.company.id }}}}",
+                j(f"{{ properties: {HPLAN_JSON}.company.properties }}"),
+            ),
+            [3040, 220],
+        ),
+        (
+            hubspot(
+                "Upsert contact",
+                "POST",
+                f"{API}/crm/v3/objects/contacts/batch/upsert",
+                j(
+                    f'{{ inputs: [{{ idProperty: "email", id: {HPLAN_JSON}.email, properties: {HPLAN_JSON}.contact_properties }}] }}'
+                ),
+            ),
+            [3260, 200],
+        ),
+        (
+            if_true("Has a company?", f"={{{{ Boolean({HCOMPANY_ID}) }}}}"),
+            [3480, 200],
+        ),
+        (
+            hubspot(
+                "Link contact to company",
+                "PUT",
+                f"={API}/crm/v4/objects/contact/{{{{ {HCONTACT_ID} }}}}/associations/default/company/{{{{ {HCOMPANY_ID} }}}}",
+            ),
+            [3700, 100],
+        ),
+        (
+            switch(
+                "Note action",
+                f"={{{{ {HPLAN_JSON}.note.action }}}}",
+                ["create", "append"],
+                "none",
+            ),
+            [3920, 200],
+        ),
+        (
+            hubspot(
+                "Create note",
+                "POST",
+                f"{API}/crm/v3/objects/notes",
+                j(
+                    f"{{ properties: {HPLAN_JSON}.note.properties, associations: {to_contact(202)} }}"
+                ),
+            ),
+            [4140, 60],
+        ),
+        (
+            hubspot(
+                "Append note",
+                "PATCH",
+                f"={API}/crm/v3/objects/notes/{{{{ {HPLAN_JSON}.note.id }}}}",
+                j(f"{{ properties: {HPLAN_JSON}.note.properties }}"),
+            ),
+            [4140, 220],
+        ),
+        (if_true("Any tasks?", f"={{{{ {HPLAN_JSON}.tasks.length > 0 }}}}"), [4360, 200]),
+        (
+            hubspot(
+                "Create tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/create",
+                j(
+                    f"{{ inputs: {HPLAN_JSON}.tasks.map(t => ({{ properties: t, associations: {to_contact(204)} }})) }}"
+                ),
+            ),
+            [4580, 100],
+        ),
+        (
+            hubspot(
+                "Mark contact",
+                "PATCH",
+                f"={API}/crm/v3/objects/contacts/{{{{ {HCONTACT_ID} }}}}",
+                MARK_BODY,
+            ),
+            [4800, 200],
+        ),
+        (code("Build response", HANDOFF_RESPONSE_JS), [5020, 200]),
+        (respond("Respond handed", j("$json")), [5240, 200]),
+    ]
+    edges = [
+        ("Agency reply", 0, "Check key"),
+        ("Check key", 0, "Key ok?"),
+        ("Key ok?", 0, "Check reply"),
+        ("Key ok?", 1, "Respond 401"),
+        ("Check reply", 0, "Valid?"),
+        ("Valid?", 0, "Ignored?"),
+        ("Valid?", 1, "Respond 400"),
+        ("Ignored?", 0, "Respond ignored"),
+        ("Ignored?", 1, "Read contact"),
+        ("Read contact", 0, "Read tasks"),
+        ("Read tasks", 0, "Read notes"),
+        ("Read notes", 0, "Has a domain?"),
+        ("Has a domain?", 0, "Find company"),
+        ("Has a domain?", 1, "Get owner"),
+        ("Find company", 0, "Get owner"),
+        ("Get owner", 0, "Plan"),
+        ("Plan", 0, "Write?"),
+        ("Write?", 0, "Company action"),
+        ("Write?", 1, "Respond"),
+        ("Company action", 0, "Create company"),
+        ("Company action", 1, "Update company"),
+        ("Company action", 2, "Upsert contact"),
+        ("Company action", 3, "Upsert contact"),
+        ("Create company", 0, "Upsert contact"),
+        ("Update company", 0, "Upsert contact"),
+        ("Upsert contact", 0, "Has a company?"),
+        ("Has a company?", 0, "Link contact to company"),
+        ("Has a company?", 1, "Note action"),
+        ("Link contact to company", 0, "Note action"),
+        ("Note action", 0, "Create note"),
+        ("Note action", 1, "Append note"),
+        ("Note action", 2, "Any tasks?"),
+        ("Create note", 0, "Any tasks?"),
+        ("Append note", 0, "Any tasks?"),
+        ("Any tasks?", 0, "Create tasks"),
+        ("Any tasks?", 1, "Mark contact"),
+        ("Create tasks", 0, "Mark contact"),
+        ("Mark contact", 0, "Build response"),
+        ("Build response", 0, "Respond handed"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
 
@@ -2146,17 +2879,18 @@ def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
     }
     call("PUT", f"/workflows/{wf_id}", body)
     back = call("GET", f"/workflows/{wf_id}")
-    if (
-        kind == "DECISION_ID"
+    if kind in (
+        "DECISION_ID",
+        "HANDOFF_ID",
     ):  # webhook only: active is safe because nothing runs it on a clock
         assert not any("scheduleTrigger" in n["type"] for n in back["nodes"]), (
-            "the rep decision workflow must not have a schedule"
+            f"{back['name']} must not have a schedule"
         )
         if not back["active"]:
             call("POST", f"/workflows/{wf_id}/activate")
             back = call("GET", f"/workflows/{wf_id}")
         assert back["active"] is True, (
-            "rep decision workflow is not active: its webhook will not listen"
+            f"{back['name']} is not active: its webhook will not listen"
         )
     if (
         kind == "WATCHDOG_ID"
@@ -2235,10 +2969,47 @@ WORKFLOWS = [
         "hygiene-workflow.json",
     ),
     ("FUNNEL_ID", "Inbound CRM: funnel report", "funnel_nodes", "funnel-workflow.json"),
+    (
+        "HANDOFF_ID",
+        "Inbound CRM: outbound reply hand-off",
+        "handoff_nodes",
+        "handoff-workflow.json",
+    ),
 ]
 
 
+def export_offline() -> None:
+    """Rebuild every committed *-workflow.json from this folder, as push() exports it, without .env or n8n."""
+    global OFFLINE
+    OFFLINE = True  # also when main() was called with --export after import, not from the command line
+    for _, name, build, export in WORKFLOWS:
+        nodes, edges = globals()[build]()
+        names = {n["name"] for n in nodes}
+        assert all(s in names and d in names for s, _, d in edges), "edge to a missing node"
+        exported = json.dumps(
+            {
+                "name": name,
+                "nodes": [{k: n[k] for k in EXPORT_NODE_KEYS if k in n} for n in nodes],
+                "connections": connections(edges),
+                "settings": SETTINGS,
+            },
+            indent=1,
+            ensure_ascii=False,
+        )
+        assert '"webhookId"' not in exported
+        (HERE / export).write_text(exported, encoding="utf-8")
+        print(f"{name}: {len(nodes)} nodes, exported {export} (offline)")
+
+
 def main() -> None:
+    args = sys.argv[1:]
+    if args not in ([], ["--export"]):  # before .env or n8n: a mistyped flag must not deploy
+        raise SystemExit(
+            "unknown argument: use no argument (live deploy) or --export (offline)"
+        )
+    if args == ["--export"]:
+        export_offline()
+        return
     cred()  # stop before any write if the HubSpot credential is not set
     missing = [w for w in WORKFLOWS if not workflow_id(w[0])]
     if missing:  # first deploy: make each missing workflow (inactive), print its id, push nothing

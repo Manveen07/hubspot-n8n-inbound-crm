@@ -17,7 +17,7 @@ const { generate, offline, simulate, SEED } = require("./funnel_data.js");
 
 const CLOCK_HOURS = 30; // report clock: 30 h after the last lead. AE (1 h), SMB (4 h) and SDR (24 h) tasks still open are late; partnerships (48 h) are not due
 const CONCURRENCY = 3; // posts in flight: ~4 s per routing run; keeps HubSpot well under 100 requests / 10 s and its search limit
-const READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records"];
+const READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks"];
 const PLANTED = {
   id: "990000000001",
   properties: { email: "planted.buyer@not-a-demo.invalid", routed_to: "enterprise_ae", lead_score: "95", first_touch_source: "google", rep_decision: "accept", decision_queue: "enterprise_ae", last_submission_id: "planted" },
@@ -69,7 +69,14 @@ const save = (f, data) => fs.writeFileSync(path.join(__dirname, f), JSON.stringi
 
 async function seed() {
   const started = new Date().toISOString();
-  const send = async (l) => ({ id: l.id, ...(await post("inbound-lead-demo", form(l))), posted_at: Date.now() });
+  // HubSpot's search limit (per second) sometimes fails one post in 300 with a 500 at "Find company", before anything is
+  // written (seen twice on 2 Dec 2026: F293, then F175). One retry after 3 s; a retried lead is listed in the run's output.
+  const retried = [];
+  const send = async (l) => {
+    let r = await post("inbound-lead-demo", form(l));
+    if (r.http === 500) { retried.push(l.id); await sleep(3000); r = await post("inbound-lead-demo", form(l)); }
+    return { id: l.id, ...r, posted_at: Date.now() };
+  };
   const p1 = LEADS.filter((l) => l.phase === 1);
   const p2 = LEADS.filter((l) => l.phase === 2);
   const r1 = await pool(p1, send);
@@ -77,11 +84,14 @@ async function seed() {
   const r2 = await pool(p2, send);
   const res = [...r1, ...r2].map(({ id, http, queue, score, company_action, contact_id, company_id, deal_id, task_id, posted_at, duplicate, errors }) =>
     ({ id, http, queue, score, company_action, contact_id: contact_id ? String(contact_id) : null, company_id: company_id ? String(company_id) : null, deal_id: deal_id ? String(deal_id) : null, task_id: task_id ? String(task_id) : null, posted_at, duplicate, errors }));
-  const { checks, mism, autoMade } = seedChecks(res);
-  const out = { started, ran_at: new Date().toISOString(), seed: SEED, seed_checks: checks, mismatches: mism, hubspot_auto_made: autoMade, leads: res };
+  const { checks, mism, autoMade } = seedChecks(res, retried);
+  // more than a couple of retries is a fault to look at, not HubSpot's search limit
+  checks["seed: at most 2 posts retried after a 500"] = retried.length <= 2;
+  const out = { started, ran_at: new Date().toISOString(), seed: SEED, seed_checks: checks, mismatches: mism, hubspot_auto_made: autoMade, retried_after_500: retried, leads: res };
   save(`funnel-live-${today()}.json`, out);
   for (const [k, v] of Object.entries(checks)) console.log(`${v ? "PASS" : "FAIL"}  ${k}`);
   console.log(`info  HubSpot's auto-create had already made the company for: ${autoMade.join(", ") || "none"}`);
+  console.log(`info  posts retried once after a 500: ${retried.join(", ") || "none"}`);
   console.log(`info  ${started} -> ${out.ran_at}`);
   process.exit(Object.values(checks).every(Boolean) ? 0 : 1);
 }
@@ -89,7 +99,7 @@ async function seed() {
 // live = offline route() for every lead. One allowed difference, the one replay_live.js reports as info: HubSpot's own setting
 // auto-makes a company for every new email domain, including domains the routing gives no company (students, junk, competitor).
 // A later lead on such a domain then finds that company ("update" / "link") where the offline model, which can't see it, says "create".
-function seedChecks(res) {
+function seedChecks(res, retried = []) {
   const off = Object.fromEntries(ROUTED.map((x) => [x.id, x]));
   const dom = Object.fromEntries(LEADS.map((l) => [l.id, l.domain]));
   const noCompanyBefore = new Set();
@@ -97,7 +107,8 @@ function seedChecks(res) {
   const mism = [];
   for (const x of ROUTED) {
     const r = res.find((y) => y.id === x.id);
-    const hubspotMade = noCompanyBefore.has(dom[x.id]) && x.company_action === "create" && ["update", "link"].includes(r.company_action);
+    // a retried lead must match offline exactly: its first attempt may have made the company itself
+    const hubspotMade = !retried.includes(x.id) && noCompanyBefore.has(dom[x.id]) && x.company_action === "create" && ["update", "link"].includes(r.company_action);
     if (hubspotMade) autoMade.push(x.id);
     else if (r.queue !== x.queue || r.score !== x.score || r.company_action !== x.company_action) mism.push({ id: x.id, live: [r.queue, r.score, r.company_action], offline: [x.queue, x.score, x.company_action] });
     if (x.company_action === "none") noCompanyBefore.add(dom[x.id]);
@@ -220,7 +231,7 @@ async function check(args) {
     return x && row.score === x.score && row.source === x.source && row.sql === (p.decision === "accept") && row.won === (p.decision === "accept" && p.deal === "won");
   });
   const wantMoves = data.bodies.close.close_deals.length;
-  const seeded = seedChecks(data.leads);
+  const seeded = seedChecks(data.leads, data.retried_after_500 || []);
   const checks = {
     ...seeded.checks,
     ...(data.simulate_checks || {}),

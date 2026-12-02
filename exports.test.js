@@ -9,10 +9,13 @@ const path = require("node:path");
 const PLACEHOLDER = { hubspotAppToken: { id: "HUBSPOT_CREDENTIAL_ID", name: "HubSpot service key" } };
 const files = fs.readdirSync(__dirname).filter((f) => f.endsWith("workflow.json")).sort();
 
-test("7 exported workflows: placeholder credential only, no node ids, no webhook ids", () => {
-  assert.equal(files.length, 7, files.join(", "));
+test("8 exported workflows: placeholder credential only, no node ids, no webhook ids, known node types only", () => {
+  assert.equal(files.length, 8, files.join(", "));
+  // every type the 7 older exports use (checked 1 Dec), and nothing else: no LLM, mail, calendar or other-service node
+  const TYPES = ["webhook", "manualTrigger", "scheduleTrigger", "code", "if", "switch", "httpRequest", "respondToWebhook"].map((t) => "n8n-nodes-base." + t);
   for (const f of files) {
     const wf = JSON.parse(fs.readFileSync(path.join(__dirname, f), "utf8"));
+    for (const n of wf.nodes) assert.ok(TYPES.includes(n.type), `${f} / ${n.name}: node type ${n.type}`);
     const withCred = wf.nodes.filter((n) => n.credentials);
     assert.ok(withCred.length > 0, `${f}: no HubSpot node`);
     for (const n of withCred) assert.deepEqual(n.credentials, PLACEHOLDER, `${f} / ${n.name}`);

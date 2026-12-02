@@ -378,4 +378,4 @@ function attribution(raw, existing = {}, now = Date.now()) {
   return { first_touch_source: t.source, first_touch_medium: t.medium, first_touch_campaign: t.campaign, first_touch_at: at, ...props };
 }
 
-if (typeof module !== "undefined") module.exports = { route, normalize, companyPlan, dealPlan, openDealCount, normalizeUtm, attribution, countryCode, CONFIG, DEAL, UTM };
+if (typeof module !== "undefined") module.exports = { route, normalize, companyPlan, dealPlan, openDealCount, normalizeUtm, attribution, countryCode, segment, CONFIG, DEAL, UTM };
