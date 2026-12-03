@@ -19,3 +19,261 @@ test("setup's portal check reads HubSpot's buying role field and the association
   assert.match(by["Read buying role field"].parameters.url, /crm\/v3\/properties\/contacts\/hs_buying_role$/);
   assert.deepEqual(next("Portal check"), [], "nothing after the check");
 });
+
+const {
+  COMMITTEE, titleRole, isDemoEmail, parseRoles, championWhy, planContactRole, coverage, planCommittee, committeeSummary, committeeSettings,
+  validateRoleOverride, planRoleOverride, committeeReport, committeeMarkdown,
+} = require("./committee.js");
+
+const NOW = Date.UTC(2026, 11, 3, 21, 0, 0);
+
+test("title rule: every row of the RULES.md table", () => {
+  const cases = {
+    "VP of Sales": "DECISION_MAKER", "Chief Revenue Officer": "DECISION_MAKER", "COO": "DECISION_MAKER", "Vice President, Revenue Operations": "DECISION_MAKER",
+    "Founder": "DECISION_MAKER", "CEO": "DECISION_MAKER", "Owner": "DECISION_MAKER", "Managing Director": "DECISION_MAKER",
+    "Chief Financial Officer": "BUDGET_HOLDER", "VP Finance": "BUDGET_HOLDER",
+    "General Counsel": "LEGAL_AND_COMPLIANCE", "Head of Legal": "LEGAL_AND_COMPLIANCE", "Data Privacy Officer": "LEGAL_AND_COMPLIANCE", "Compliance Officer": "LEGAL_AND_COMPLIANCE",
+    "CTO": "INFLUENCER", "CMO": "INFLUENCER", "VP Engineering": "INFLUENCER", "VP of Logistics": "INFLUENCER",
+    "Head of Sales": "INFLUENCER", "Sales Manager": "INFLUENCER", "Director of Sales Operations": "INFLUENCER", "Finance Director": "INFLUENCER", "Procurement Manager": "INFLUENCER",
+    "Account Executive": "END_USER", "Sales Development Representative": "END_USER", "Revenue Operations Analyst": "END_USER", "Software Engineer": "END_USER", "Controller": "END_USER",
+  };
+  for (const [t, want] of Object.entries(cases)) assert.equal(titleRole(t).role, want, t);
+  for (const t of ["", "  ", "asdf", "n/a", "Student", "Marketing Intern"]) assert.equal(titleRole(t).role, null, JSON.stringify(t));
+  for (const r of Object.values(cases)) assert.ok(COMMITTEE.ruleRoles.includes(r) && COMMITTEE.roles.includes(r));
+  for (const r of ["BLOCKER", "EXECUTIVE_SPONSOR", "OTHER"]) assert.ok(!COMMITTEE.ruleRoles.includes(r), `${r} only from a rep`);
+});
+
+// ---- a seeded world: the four committee companies, Lumen Health (two form leads with deals + an agency reply), a planted real company ----
+const c = (id, email, title, extra = {}) => ({ id, properties: { email, firstname: email.split("@")[0], lastname: "", jobtitle: title, ...extra } });
+const form = { last_submission_id: "s1", routed_to: "sdr" };
+function world() {
+  const contacts = [
+    c("101", "vp@quarlton.committee.example.com", "VP of Sales", form), c("102", "cfo@quarlton.committee.example.com", "Chief Financial Officer", form),
+    c("103", "gc@quarlton.committee.example.com", "General Counsel", form), c("104", "sdr@quarlton.committee.example.com", "Sales Development Representative", form),
+    c("105", "ops@quarlton.committee.example.com", "Director of Sales Operations", { ...form, routed_to: "enterprise_ae" }),
+    c("106", "someone@realmail-planted.com", "VP of Sales", form), // a real person HubSpot linked to a demo company: never in a committee
+    c("201", "md@brindlecove.committee.example.com", "Marketing Director", form), c("202", "ra@brindlecove.committee.example.com", "Revenue Operations Analyst", form),
+    c("203", "sm@brindlecove.committee.example.com", "Sales Manager", { ...form, routed_to: "midmarket_ae" }),
+    c("301", "hs@marrowfield.committee.example.com", "Head of Sales", { ...form, routed_to: "smb_ae" }),
+    c("401", "cro@tessgrove.committee.example.com", "Chief Revenue Officer", { ...form, routed_to: "midmarket_ae" }),
+    c("501", "priya@lumen-health.example.com", "Director of Revenue Operations", { ...form, routed_to: "enterprise_ae" }),
+    c("502", "sales.ops@lumen-health.example.com", "Sales Operations Analyst", { ...form, routed_to: "enterprise_ae" }),
+    c("503", "rhea@lumen-health.example.com", "Logistics Coordinator", { handoff_source: "agency", agency_reply_log: "kl-r-0006|2026-12-03T10:00:00.000Z|logistics-ops-q4|positive" }),
+    c("901", "buyer@realco-planted.com", "VP of Sales", form),
+  ];
+  const companies = [
+    { id: "11", properties: { domain: "quarlton.committee.example.com", name: "Quarlton Systems", account_queue: "enterprise_ae" } },
+    { id: "12", properties: { domain: "brindlecove.committee.example.com", name: "Brindlecove Health", account_queue: "midmarket_ae" } },
+    { id: "13", properties: { domain: "marrowfield.committee.example.com", name: "Marrowfield Retail", account_queue: "smb_ae" } },
+    { id: "14", properties: { domain: "tessgrove.committee.example.com", name: "Tessgrove Labs", account_queue: "midmarket_ae" } },
+    { id: "15", properties: { domain: "lumen-health.example.com", name: "Lumen Health", account_queue: "enterprise_ae" } },
+    { id: "19", properties: { domain: "realco-planted.com", name: "A Real Company", account_queue: "enterprise_ae" } },
+  ];
+  const deal = (id, name, stage = "appointmentscheduled") => ({ id, properties: { dealname: name, dealstage: stage, pipeline: "default" } });
+  return {
+    deals: [deal("1", "Quarlton Systems: inbound (enterprise)"), deal("2", "Brindlecove Health: inbound (midmarket)"), deal("3", "Marrowfield Retail: inbound (smb)"),
+      deal("4", "Tessgrove Labs: inbound (midmarket)"), deal("5", "Lumen Health: inbound (enterprise)"), deal("6", "Lumen Health: inbound (enterprise)"),
+      deal("7", "A Real Company: open"), deal("8", "Quarlton Systems: old", "closedwon"), deal("9", "No company")],
+    dealCompanies: { 1: ["11"], 2: ["12"], 3: ["13"], 4: ["14"], 5: ["15"], 6: ["15"], 7: ["19"], 8: ["11"], 9: [] },
+    dealContacts: { 1: ["105"], 2: ["203"], 3: ["301"], 4: ["401"], 5: ["501"], 6: ["502"], 7: ["901"], 8: ["101"], 9: [] },
+    dealTasks: {},
+    companies,
+    companyContacts: { 11: ["101", "102", "103", "104", "105", "106"], 12: ["201", "202", "203"], 13: ["301"], 14: ["401"], 15: ["501", "502", "503"], 19: ["901"] },
+    contacts,
+    tasks: [],
+    now: NOW,
+  };
+}
+// what HubSpot holds after a run's writes (role updates applied, tasks created and linked to their deal)
+function apply(w, p) {
+  const upd = Object.fromEntries(p.role_updates.map((u) => [u.id, u.properties]));
+  w.contacts = w.contacts.map((x) => (upd[x.id] ? { ...x, properties: { ...x.properties, ...upd[x.id] } } : x));
+  p.new_tasks.forEach((t, i) => {
+    const id = `t${w.tasks.length + i + 1}`;
+    w.tasks.push({ id, properties: t.properties });
+    w.dealTasks[t.deal_id] = [...(w.dealTasks[t.deal_id] || []), id];
+  });
+  w.tasks = [...w.tasks];
+  return w;
+}
+const byId = (p) => Object.fromEntries(p.deals.map((d) => [d.id, d]));
+const rolesOf = (p, id) => p.deals.flatMap((d) => d.members).find((m) => m.id === id);
+
+test("champion by behaviour: the form contact on an open deal, or a positive / info_request agency reply, unless the rep closed it as wrong person or not a fit", () => {
+  const w = world();
+  const ct = (id) => w.contacts.find((x) => x.id === id);
+  assert.match(championWhy(ct("105"), ["1"]), /came in by form and is on open deal 1/);
+  assert.equal(championWhy(ct("101"), []), null, "a form contact who is not on a deal: no");
+  assert.match(championWhy(ct("503"), []), /agency hand-off: positive reply kl-r-0006/);
+  const log = (label, outcome = "") => ({ properties: { agency_reply_log: `kl-r-1|2026-12-01T00:00:00Z|c|neutral\nkl-r-2|2026-12-02T00:00:00Z|c|${label}`, handoff_outcome: outcome } });
+  assert.match(championWhy(log("info_request"), []), /info_request reply kl-r-2/);
+  for (const l of ["neutral", "negative", "wrong_person", "unsubscribe"]) assert.equal(championWhy(log(l), []), null, l);
+  for (const o of ["wrong_person", "not_a_fit"]) assert.equal(championWhy(log("positive", o), []), null, o);
+  for (const o of ["worked", "meeting_booked", "already_in_pipeline"]) assert.ok(championWhy(log("positive", o), []), o);
+});
+
+test("the seeded world: roles, flags, one task per deal that needs one, both subjects, owner queue", () => {
+  const p = planCommittee(world());
+  const d = byId(p);
+  assert.deepEqual(Object.keys(d).sort(), ["1", "2", "3", "4", "5", "6"], "closed, real-company and company-less deals are not committees");
+  const want = { 101: ["DECISION_MAKER"], 102: ["BUDGET_HOLDER"], 103: ["LEGAL_AND_COMPLIANCE"], 104: ["END_USER"], 105: ["CHAMPION", "INFLUENCER"],
+    201: ["INFLUENCER"], 202: ["END_USER"], 203: ["CHAMPION", "INFLUENCER"], 301: ["CHAMPION", "INFLUENCER"], 401: ["CHAMPION", "DECISION_MAKER"],
+    501: ["CHAMPION", "INFLUENCER"], 502: ["CHAMPION", "END_USER"], 503: ["CHAMPION", "END_USER"] };
+  for (const [id, roles] of Object.entries(want)) assert.deepEqual(rolesOf(p, id).roles, roles, id);
+  assert.equal(rolesOf(p, "101").source, "title_rule");
+  assert.equal(rolesOf(p, "105").source, "behaviour");
+  assert.equal(rolesOf(p, "503").source, "behaviour", "the agency contact is in Lumen Health's committee");
+  assert.deepEqual(d[1], { ...d[1], contacts: 5, single_threaded: false, no_decision_maker: false, no_champion: false, covered: true, task: "not needed" });
+  assert.deepEqual([d[2].no_decision_maker, d[2].single_threaded, d[2].task], [true, false, "created"]);
+  assert.deepEqual([d[3].no_decision_maker, d[3].single_threaded, d[3].task], [true, true, "created"]);
+  assert.deepEqual([d[4].no_decision_maker, d[4].single_threaded, d[4].task], [false, true, "created"]);
+  assert.equal(d[5].contacts, 3);
+  const subj = Object.fromEntries(p.new_tasks.map((t) => [t.deal_id, t.properties.hs_task_subject]));
+  assert.deepEqual(subj, {
+    2: "[midmarket_ae] Multi-thread: find the decision maker at Brindlecove Health",
+    3: "[smb_ae] Multi-thread: find the decision maker at Marrowfield Retail",
+    4: "[midmarket_ae] Multi-thread: find a second contact at Tessgrove Labs",
+    5: "[enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+    6: "[enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+  });
+  for (const t of p.new_tasks) {
+    assert.ok(t.properties.hs_task_body.split("\n").includes(`Committee check: deal ${t.deal_id}`));
+    assert.equal(t.properties.hs_timestamp, new Date(NOW + 72 * 3600e3).toISOString());
+    assert.equal(t.properties.hs_task_priority, "MEDIUM");
+    assert.ok(COMMITTEE.subject.test(t.properties.hs_task_subject));
+    assert.ok(!/\] (First touch|Hand-off): /.test(t.properties.hs_task_subject), "never a first-touch or hand-off subject");
+  }
+  assert.equal(p.new_tasks.find((t) => t.deal_id === "2").contact_id, "203", "linked to the deal's form contact");
+  assert.match(p.new_tasks.find((t) => t.deal_id === "2").properties.hs_task_body, /- md, Marketing Director: INFLUENCER \(title_rule\)/);
+  assert.deepEqual(p.counts, { ...p.counts, open_deals: 6, single_threaded: 2, no_decision_maker: 4, no_champion: 0, covered: 1, contacts: 13, role_updates: 13, tasks_created: 5, tasks_existing: 0 });
+  assert.match(committeeSummary(p, "2026-12-03T21:00:00.000Z"), /^Buying committee 2026-12-03T21:00:00.000Z: 6 open deals \(2 single-threaded, 4 no decision maker, 0 no champion, 1 covered\)/);
+});
+
+test("demo guard: a real company's deal and a real contact at a demo company are never written, listed or given a task", () => {
+  const p = planCommittee(world());
+  const touched = new Set([...p.role_updates.map((u) => u.id), ...p.new_tasks.map((t) => t.contact_id), ...p.deals.flatMap((d) => d.members.map((m) => m.id))]);
+  for (const id of ["106", "901"]) assert.ok(!touched.has(id), id);
+  assert.ok(!p.new_tasks.some((t) => t.deal_id === "7"));
+  assert.deepEqual(p.skipped, { non_demo_deals: 1, no_company: ["9"], non_demo_contacts: 1 });
+  assert.equal(JSON.stringify(p).includes("realco-planted"), false, "nothing about the real company in the output");
+  assert.deepEqual(["a@x.committee.example.com", "not.a.real.lead.r12@gmail.com", "x@gmail.com", "a@example.com.evil.com", "p@not-a-demo.invalid"].map(isDemoEmail), [true, true, false, false, false]);
+});
+
+test("a second run on the first run's result writes nothing (roles equal, every task already there)", () => {
+  const w = world();
+  apply(w, planCommittee(w));
+  const p2 = planCommittee(w);
+  assert.equal(p2.counts.changes, 0);
+  assert.deepEqual([p2.counts.tasks_created, p2.counts.tasks_existing], [0, 5]);
+  apply(w, p2);
+  assert.equal(planCommittee(w).counts.changes, 0, "and a third");
+});
+
+test("once per deal: a marker task, open or completed, blocks a second one; another deal's marker does not", () => {
+  const w = world();
+  w.tasks = [{ id: "t9", properties: { hs_task_body: "Committee check: deal 2\nDeal: x", hs_task_status: "COMPLETED" } }, { id: "t8", properties: { hs_task_body: "Committee check: deal 33" } }];
+  w.dealTasks = { 2: ["t9"], 3: ["t8"] };
+  const d = byId(planCommittee(w));
+  assert.equal(d[2].task, "exists");
+  assert.equal(d[3].task, "created", "deal 3's own marker is missing");
+});
+
+test("a rep's role always wins: source rep is never rewritten, and coverage counts it", () => {
+  const w = world();
+  apply(w, planCommittee(w));
+  const set = (id, props) => (w.contacts = w.contacts.map((x) => (x.id === id ? { ...x, properties: { ...x.properties, ...props } } : x)));
+  set("102", { hs_buying_role: "BLOCKER", buying_role_source: "rep", buying_role_reason: "Set by a rep 2026-12-03T20:00:00.000Z." });
+  set("201", { hs_buying_role: "DECISION_MAKER", buying_role_source: "rep", buying_role_reason: "Set by a rep 2026-12-03T20:00:00.000Z." });
+  set("105", { jobtitle: "Sales Operations Analyst" }); // a title change: the job rewrites its own guesses only
+  const p = planCommittee(w);
+  assert.deepEqual(p.role_updates.map((u) => u.id), ["105"]);
+  assert.deepEqual(rolesOf(p, "102"), { ...rolesOf(p, "102"), roles: ["BLOCKER"], source: "rep" });
+  assert.equal(byId(p)[2].no_decision_maker, false, "the rep's decision maker covers Brindlecove");
+  assert.equal(byId(p)[2].task, "exists", "its task stays: the rep closes it");
+  assert.deepEqual(p.role_updates[0].properties.hs_buying_role, "CHAMPION;END_USER");
+});
+
+test("a role a person set or changed in HubSpot by hand is taken as the rep's: marked once, never rewritten", () => {
+  const base = { email: "a@x.committee.example.com", jobtitle: "VP of Sales" };
+  const fresh = planContactRole({ id: "1", properties: base }, []);
+  assert.deepEqual([fresh.update.hs_buying_role, fresh.update.buying_role_source], ["DECISION_MAKER", "title_rule"]);
+  assert.match(fresh.reason, /^Set by the committee job: DECISION_MAKER\. DECISION_MAKER: title "VP of Sales" \(vp, sales\)/);
+  const changed = planContactRole({ id: "1", properties: { ...base, ...fresh.update, hs_buying_role: "BLOCKER" } }, []);
+  assert.deepEqual([changed.kept, changed.roles, changed.update.buying_role_source], ["hand edit", ["BLOCKER"], "rep"]);
+  assert.equal("hs_buying_role" in changed.update, false, "the roles are left as the person set them");
+  const after = planContactRole({ id: "1", properties: { ...base, hs_buying_role: "BLOCKER", ...changed.update } }, []);
+  assert.equal(after.update, null);
+  const cleared = planContactRole({ id: "1", properties: { ...base, ...fresh.update, hs_buying_role: "" } }, []);
+  assert.deepEqual([cleared.kept, cleared.roles], ["hand edit", []], "cleared by hand: stays cleared");
+  const noReason = planContactRole({ id: "1", properties: { ...base, hs_buying_role: "INFLUENCER" } }, []);
+  assert.deepEqual([noReason.kept, noReason.roles], ["hand edit", ["INFLUENCER"]], "a role with no job reason was set by a person");
+  const order = planContactRole({ id: "1", properties: { ...base, jobtitle: "Head of Sales", hs_buying_role: "INFLUENCER;CHAMPION",
+    buying_role_source: "behaviour", buying_role_reason: planContactRole({ id: "1", properties: { ...base, jobtitle: "Head of Sales", last_submission_id: "s" } }, ["7"]).reason, last_submission_id: "s" } }, ["7"]);
+  assert.equal(order.update, null, "HubSpot's order of a multi-select does not count as a change");
+  assert.deepEqual(parseRoles(" influencer;Champion;champion "), ["CHAMPION", "INFLUENCER"]);
+});
+
+test("no usable title and no behaviour: no role; a job role that no longer holds is cleared", () => {
+  const none = planContactRole({ id: "1", properties: { email: "a@x.example.com", jobtitle: "asdf" } }, []);
+  assert.deepEqual([none.roles, none.source, none.update], [[], "", null]);
+  const was = planContactRole({ id: "1", properties: { email: "a@x.example.com", jobtitle: "VP of Sales" } }, []).update;
+  const gone = planContactRole({ id: "1", properties: { email: "a@x.example.com", jobtitle: "", ...was } }, []);
+  assert.deepEqual(gone.update, { hs_buying_role: "", buying_role_source: "", buying_role_reason: "" });
+});
+
+test("coverage: single-threaded, no decision maker, no champion, covered", () => {
+  assert.deepEqual(coverage([["CHAMPION", "DECISION_MAKER"]]), { contacts: 1, single_threaded: true, no_decision_maker: false, no_champion: false, covered: false });
+  assert.deepEqual(coverage([["EXECUTIVE_SPONSOR"], ["CHAMPION"]]), { contacts: 2, single_threaded: false, no_decision_maker: true, no_champion: false, covered: false });
+  assert.deepEqual(coverage([["DECISION_MAKER"], []]), { contacts: 2, single_threaded: false, no_decision_maker: false, no_champion: true, covered: false });
+  assert.equal(coverage([["DECISION_MAKER"], ["CHAMPION"]]).covered, true);
+});
+
+test("test path settings: {} runs now and writes; dry_run plans only; now moves the clock", () => {
+  assert.deepEqual(committeeSettings({}, NOW), { write: true, now: NOW, now_iso: new Date(NOW).toISOString() });
+  assert.equal(committeeSettings({ dry_run: true }, NOW).write, false);
+  assert.equal(committeeSettings({ dry_run: "true" }, NOW).write, true, "only boolean true is a dry run");
+  assert.equal(committeeSettings({ now: "2026-12-10T00:00:00Z" }, NOW).now, Date.UTC(2026, 11, 10));
+});
+
+test("rep override: 400 for a bad body, 404, 409 for a non-demo contact, a resend changes nothing, auto hands back", () => {
+  const all = `buying_role must be one or more of ${COMMITTEE.roles.join(", ")}, or auto`;
+  assert.deepEqual(validateRoleOverride({}).errors, ["email or contact_id required", all]);
+  assert.deepEqual(validateRoleOverride({ email: "a@x.example.com", buying_role: "kingmaker" }).errors, [all]);
+  assert.deepEqual(validateRoleOverride({ email: "a@x.example.com", buying_role: [] }).errors, [all]);
+  assert.deepEqual(validateRoleOverride({ email: "a@x.example.com", buying_role: ["auto", "champion"] }).errors, ["auto cannot be mixed with roles"]);
+  const v = validateRoleOverride({ email: " A@X.example.com ", buying_role: ["decision maker", "Champion"] });
+  assert.deepEqual([v.ok, v.email, v.roles, v.auto], [true, "a@x.example.com", ["CHAMPION", "DECISION_MAKER"], false]);
+  assert.equal(validateRoleOverride({ contact_id: "123", buying_role: "budget-holder" }).roles[0], "BUDGET_HOLDER");
+  assert.equal(planRoleOverride(v, null, NOW).status, 404);
+  const real = planRoleOverride(v, { id: "9", properties: { email: "x@realco-planted.com", hs_buying_role: "CHAMPION" } }, NOW);
+  assert.deepEqual([real.status, real.write], [409, false]);
+  assert.equal(JSON.stringify(real).includes("CHAMPION"), false, "nothing of the real record is shown");
+  const contact = { id: "5", properties: { email: "a@x.example.com", hs_buying_role: "INFLUENCER", buying_role_source: "title_rule" } };
+  const first = planRoleOverride(v, contact, NOW);
+  assert.deepEqual([first.status, first.changed, first.write, first.properties], [200, true, true,
+    { hs_buying_role: "CHAMPION;DECISION_MAKER", buying_role_source: "rep", buying_role_reason: `Set by a rep ${new Date(NOW).toISOString()}.` }]);
+  const again = planRoleOverride(v, { ...contact, properties: { ...contact.properties, ...first.properties } }, NOW + 1000);
+  assert.deepEqual([again.status, again.changed, again.write], [200, false, false]);
+  assert.equal(planRoleOverride({ ...v, dry_run: true }, contact, NOW).write, false);
+  const auto = validateRoleOverride({ email: "a@x.example.com", buying_role: "AUTO" });
+  const back = planRoleOverride(auto, { ...contact, properties: { ...contact.properties, ...first.properties } }, NOW);
+  assert.deepEqual([back.changed, back.properties.hs_buying_role, back.properties.buying_role_source], [true, "", ""]);
+  const next = planContactRole({ id: "5", properties: { email: "a@x.example.com", jobtitle: "VP of Sales", ...back.properties } }, []);
+  assert.deepEqual([next.kept, next.update.hs_buying_role], [null, "DECISION_MAKER"], "after auto the job guesses again");
+  assert.equal(planRoleOverride(auto, { id: "5", properties: { email: "a@x.example.com", ...back.properties } }, NOW).changed, false, "auto twice: nothing");
+});
+
+test("report section: counts what is stored, by hand on the seeded world after one run and two rep overrides", () => {
+  const w = world();
+  const before = committeeReport(w);
+  assert.deepEqual([before.open_deals, before.contacts, before.by_source.none, before.no_champion], [6, 13, 13, 6], "before any run: nothing stored");
+  apply(w, planCommittee(w));
+  w.contacts = w.contacts.map((x) => (x.id === "201" ? { ...x, properties: { ...x.properties, hs_buying_role: "DECISION_MAKER", buying_role_source: "rep" } } : x));
+  const r = committeeReport(w);
+  assert.deepEqual(r, {
+    open_deals: 6, single_threaded: 2, no_decision_maker: 3, no_champion: 0, covered: 2, contacts: 13,
+    by_role: { BLOCKER: 0, BUDGET_HOLDER: 1, CHAMPION: 7, DECISION_MAKER: 3, END_USER: 4, EXECUTIVE_SPONSOR: 0, INFLUENCER: 4, LEGAL_AND_COMPLIANCE: 1, OTHER: 0 },
+    by_source: { title_rule: 5, behaviour: 7, rep: 1, none: 0 }, skipped_non_demo_deals: 1, no_company: 1,
+  });
+  assert.match(committeeMarkdown(r), /\| 6 \| 2 \| 3 \| 0 \| 2 \|/);
+});
