@@ -17,7 +17,7 @@ const { generate, offline, simulate, SEED } = require("./funnel_data.js");
 
 const CLOCK_HOURS = 30; // report clock: 30 h after the last lead. AE (1 h), SMB (4 h) and SDR (24 h) tasks still open are late; partnerships (48 h) are not due
 const CONCURRENCY = 3; // posts in flight: ~4 s per routing run; keeps HubSpot well under 100 requests / 10 s and its search limit
-const READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks"];
+const READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks", "Find open deals", "Companies of deals", "Contacts of deals", "Read deal companies", "Contacts of companies", "Read committee contacts"];
 const PLANTED = {
   id: "990000000001",
   properties: { email: "planted.buyer@not-a-demo.invalid", routed_to: "enterprise_ae", lead_score: "95", first_touch_source: "google", rep_decision: "accept", decision_queue: "enterprise_ae", last_submission_id: "planted" },

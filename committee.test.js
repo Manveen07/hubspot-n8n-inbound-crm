@@ -480,3 +480,43 @@ test("glue: the role branch answers 404, 409, 200 changed, and a resend 200 unch
   assert.deepEqual([again.status, again.changed, again.write], [200, false, false]);
   assert.throws(() => decide(body, { statusCode: 500, body: {} }), /Read role contact: HubSpot answered 500/);
 });
+
+test("the live checks' lists of the report's read-only nodes cover every HTTP node on the report path (committee reads included)", () => {
+  const w = wf("funnel-workflow.json");
+  const http = [...reach(w, "Count contacts")].filter((n) => w.nodes.find((x) => x.name === n).type === "n8n-nodes-base.httpRequest").sort();
+  for (const [f, v] of [["funnel_live.js", "READ_NODES"], ["handoff_live.js", "REPORT_READ_NODES"]]) {
+    const src = fs.readFileSync(path.join(__dirname, f), "utf8");
+    const list = JSON.parse(new RegExp(`const ${v} = (\\[[^\\]]*\\]);`).exec(src)[1]);
+    assert.deepEqual([...list].sort(), http, f);
+  }
+});
+
+// ---- the live check's offline parts: the SQL recount and the model of the demo portal ----
+const { recountCommittee, expectedDeals } = require("./committee_live.js");
+
+test("the SQL recount (committee_recount.sql) = committeeReport, on the stored read-back of the seeded world after a run and a rep override", () => {
+  const w = world();
+  apply(w, planCommittee(w));
+  w.contacts = w.contacts.map((x) => (x.id === "201" ? { ...x, properties: { ...x.properties, hs_buying_role: "DECISION_MAKER", buying_role_source: "rep" } } : x));
+  const { o, by } = chainOutputs(w, wf("committee-workflow.json"), committeeSettings({ dry_run: true }, NOW));
+  const stored = runNode(by.Plan.parameters.jsCode, o)[0].stored;
+  const { skipped_non_demo_deals, no_company, ...r } = committeeReport(w);
+  assert.deepEqual(recountCommittee(stored), r);
+  // and on an empty portal, and with a deal whose only contact is gone
+  assert.deepEqual(recountCommittee({ deals: [], companies: [], contacts: [] }).open_deals, 0);
+  const lonely = { deals: [{ id: "1", dealstage: "appointmentscheduled" }], deal_companies: { 1: ["5"] }, companies: [{ id: "5", demo: true }], contacts: [] };
+  assert.deepEqual([recountCommittee(lonely).open_deals, recountCommittee(lonely).no_decision_maker, recountCommittee(lonely).single_threaded], [1, 1, 0]);
+});
+
+test("the demo portal model: the four committee companies come out as planned, among every inbound deal", () => {
+  const x = expectedDeals([{ id: "C02", role: "BLOCKER" }]);
+  const keys = x.keys.filter((k) => /Quarlton|Brindlecove|Marrowfield|Tessgrove/.test(k));
+  assert.deepEqual(keys, [
+    "Brindlecove Health | 3 | false | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Brindlecove Health",
+    "Marrowfield Retail | 1 | true | true | false | false | [smb_ae] Multi-thread: find the decision maker at Marrowfield Retail",
+    "Quarlton Systems | 5 | false | false | false | true | -",
+    "Tessgrove Labs | 1 | true | false | false | false | [midmarket_ae] Multi-thread: find a second contact at Tessgrove Labs",
+  ]);
+  assert.equal(x.roles["marcus@quarlton.committee.example.com"].roles, "BLOCKER", "the rep's role stands");
+  assert.equal(x.roles["rhea@lumen-health.example.com"].source, "behaviour", "the agency's positive reply at Lumen Health is a champion");
+});
