@@ -59,6 +59,7 @@ QUEUES = [
 ]
 # outbound reply hand-off (handoff.js HANDOFF.repQueues + agencyQueue, HANDOFF.outcomes; a test checks the setup export)
 HANDOFF_QUEUES = QUEUES[:4] + ["agency"]
+BUYING_ROLE_SOURCES = ["title_rule", "behaviour", "rep"]
 HANDOFF_OUTCOMES = [
     "worked",
     "meeting_booked",
@@ -839,6 +840,33 @@ PROPS = [
             ],
         },
     ),
+    # feature 10: where a contact's buying role (HubSpot's own hs_buying_role, which needs no create) came from, and why
+    (
+        "contacts",
+        {
+            "name": "buying_role_source",
+            "label": "Buying role source",
+            "description": "Who set hs_buying_role: title_rule or behaviour (the nightly committee job's guess) or rep (a person; the job never overwrites it).",
+            "type": "enumeration",
+            "fieldType": "select",
+            "groupName": "contactinformation",
+            "options": [
+                {"label": v, "value": v, "displayOrder": i}
+                for i, v in enumerate(BUYING_ROLE_SOURCES)
+            ],
+        },
+    ),
+    (
+        "contacts",
+        {
+            "name": "buying_role_reason",
+            "label": "Buying role reason",
+            "description": "Why the committee job guessed this role, or when a rep set it. Its first sentence is how the job notices a role changed by hand.",
+            "type": "string",
+            "fieldType": "textarea",
+            "groupName": "contactinformation",
+        },
+    ),
     (
         "companies",
         {
@@ -961,7 +989,7 @@ def setup_nodes() -> tuple[list[dict], dict]:
 
 
 # ---------- reset: archive the demo records so the live replay can start clean ----------
-# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv, funnel-leads.csv and handoff-replies.csv (all on reserved
+# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv, funnel-leads.csv, handoff-replies.csv and committee-leads.csv (all on reserved
 # example.com subdomains, or a made-up not.a.real.lead.* gmail.com address) plus the smoke lead. Deals, tasks and notes linked to
 # those contacts go too. Searches go 100 emails / 30 domains at a time, so the 300 funnel leads fit in one run.
 # HubSpot archive = recycle bin, restorable for 90 days.
@@ -974,6 +1002,7 @@ DEMO_CSVS = (
     "hygiene-leads.csv",  # feature 7's extra messy leads
     "funnel-leads.csv",  # feature 8's 300 synthetic leads (funnel_data.js)
     "handoff-replies.csv",  # outbound hand-off's 24 seeded replies (their notes are archived through the contacts)
+    "committee-leads.csv",  # buying committee's 10 leads at 4 made-up companies (its tasks go with the deal's form contact)
 )
 
 DEMO_SEARCHES_JS = """

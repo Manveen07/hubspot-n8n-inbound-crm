@@ -277,3 +277,53 @@ test("report section: counts what is stored, by hand on the seeded world after o
   });
   assert.match(committeeMarkdown(r), /\| 6 \| 2 \| 3 \| 0 \| 2 \|/);
 });
+
+// ---- fields, reset, the seeded leads, the title check ----
+const { readCsv, replay } = require("./replay.js");
+const leadRows = readCsv(path.join(__dirname, "committee-leads.csv"));
+
+test("setup creates buying_role_source and buying_role_reason with the rule file's values; fields.md lists them and hs_buying_role", () => {
+  const js = wf("setup-workflow.json").nodes.find((n) => n.name === "Property definitions").parameters.jsCode;
+  const defs = JSON.parse(js.slice("return ".length, js.lastIndexOf(".map(")));
+  const d = (n) => defs.find((x) => x.objectType === "contacts" && x.def.name === n)?.def;
+  assert.deepEqual(d("buying_role_source").options.map((o) => o.value), COMMITTEE.sources);
+  assert.equal(d("buying_role_reason").fieldType, "textarea");
+  assert.equal(d("hs_buying_role"), undefined, "HubSpot's own field: never created");
+  const doc = fs.readFileSync(path.join(__dirname, "fields.md"), "utf8");
+  for (const n of ["buying_role_source", "buying_role_reason", "hs_buying_role"]) assert.ok(doc.includes("| `" + n + "` |"), n);
+  for (const r of COMMITTEE.roles) assert.ok(doc.includes("`" + r + "`"), r);
+});
+
+test("the reset knows every committee lead and domain", () => {
+  const recs = wf("reset-workflow.json").nodes.find((n) => n.name === "Demo records").parameters.jsCode;
+  for (const r of leadRows) assert.ok(recs.includes(`"${r.email}"`) && recs.includes(`"${r.domain}"`), r.id);
+});
+
+test("committee-leads.csv: made-up example.com people, routed offline to the expected queues, 4 companies and exactly 4 deals", () => {
+  assert.equal(leadRows.length, 10);
+  for (const r of leadRows) assert.match(r.email, /^[a-z]+@[a-z]+\.committee\.example\.com$/, r.id);
+  const st = { contacts: {}, companies: {} };
+  const out = replay(leadRows.map(({ expect_queue, expect_roles, expect_source, ...l }) => l), st);
+  for (const o of out) assert.equal(o.queue, leadRows.find((r) => r.id === o.id).expect_queue, o.id);
+  assert.equal(Object.keys(st.companies).length, 4);
+  assert.deepEqual(out.filter((o) => o.deal).map((o) => o.id), ["C05", "C08", "C09", "C10"], "only the last person per company opens a deal");
+  // the roles each one should end with: the title rule, plus champion for the form contact on the deal
+  for (const r of leadRows) {
+    const p = planContactRole({ id: r.id, properties: { email: r.email, jobtitle: r.job_title, last_submission_id: "x" } }, out.find((o) => o.id === r.id).deal ? ["d"] : []);
+    assert.deepEqual([p.roles.join(";"), p.source], [r.expect_roles, r.expect_source], r.id);
+  }
+});
+
+test("committee-titles.csv: 40 titles, rule_guess = today's rule, role_by_hand left for Manveen; the scorer says not yet scored", () => {
+  const rows = readCsv(path.join(__dirname, "committee-titles.csv"));
+  assert.equal(rows.length, 40);
+  assert.equal(new Set(rows.map((r) => r.title)).size, 40);
+  for (const r of rows) assert.equal(r.rule_guess, titleRole(r.title).role || "none", r.id);
+  const { score } = require("./committee_score.js");
+  const s = score(rows);
+  if (s.labelled === 0) assert.deepEqual([s.total, s.agree, s.graded.length], [40, 0, 0]);
+  // the scorer itself, on made-up labels (not his): agreement, a miss, "none", an unreadable label
+  const t = score([{ id: "a", title: "VP of Sales", role_by_hand: "decision maker" }, { id: "b", title: "CTO", role_by_hand: "DECISION_MAKER" },
+    { id: "c", title: "asdf", role_by_hand: "none" }, { id: "d", title: "CEO", role_by_hand: "kingmaker" }, { id: "e", title: "CFO", role_by_hand: "" }]);
+  assert.deepEqual([t.labelled, t.bad, t.agree, t.misses.map((m) => m.id)], [4, ["d"], 2, ["b"]]);
+});
