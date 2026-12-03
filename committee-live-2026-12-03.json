@@ -1,0 +1,1000 @@
+{
+ "ran_at": "2026-12-03T16:33:30.989Z",
+ "seed": {
+  "checks": {
+   "pass 1: all 10 leads answered 200, queues as planned": true,
+   "pass 1: 4 companies, deals only for C05, C08, C09, C10": true,
+   "pass 2: 10/10 duplicate, nothing created": true,
+   "pass 2: exactly 1 company per committee domain (company_matches = 1 for 10/10)": true,
+   "bad overrides: no key 401, wrong key 401, unknown role 400, auto mixed 400, no email 400, unknown contact 404; none wrote": true,
+   "C02 -> BLOCKER by a rep before run 1: 200 changed, written; the same again: 200, no change": true
+  },
+  "pass1": [
+   {
+    "id": "C01",
+    "queue": "sdr",
+    "score": 70,
+    "reasons": [
+     "fit 60 (size 2400, exec, buyer function)",
+     "intent 10 (webinar)",
+     "enterprise, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612383817443",
+    "company_action": "create",
+    "company_id": "376714249969",
+    "company_matches": 0,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433574873802",
+    "touch": {
+     "first_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "first_touch_campaign": "routing_webinar",
+     "first_touch_at": "2026-12-03T16:30:53.387Z",
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "routing_webinar",
+     "last_touch_at": "2026-12-03T16:30:53.387Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C02",
+    "queue": "sdr",
+    "score": 60,
+    "reasons": [
+     "fit 55 (size 2400, exec)",
+     "intent 5 (content download)",
+     "enterprise, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612381511395",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433586542307",
+    "touch": {
+     "first_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "first_touch_campaign": "cost_guide",
+     "first_touch_at": "2026-12-03T16:31:13.132Z",
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "cost_guide",
+     "last_touch_at": "2026-12-03T16:31:13.132Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C03",
+    "queue": "sdr",
+    "score": 40,
+    "reasons": [
+     "fit 35 (size 2400, individual)",
+     "intent 5 (content download)",
+     "enterprise, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612303653593",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433573950175",
+    "touch": {
+     "first_touch_source": "email",
+     "first_touch_medium": "email",
+     "first_touch_campaign": "data_handling",
+     "first_touch_at": "2026-12-03T16:31:16.969Z",
+     "last_touch_source": "email",
+     "last_touch_medium": "email",
+     "last_touch_campaign": "data_handling",
+     "last_touch_at": "2026-12-03T16:31:16.969Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C04",
+    "queue": "sdr",
+    "score": 42,
+    "reasons": [
+     "fit 40 (size 2400, individual, buyer function)",
+     "intent 2 (newsletter)",
+     "enterprise, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612149945070",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433575602907",
+    "touch": {
+     "first_touch_source": "email",
+     "first_touch_medium": "email",
+     "first_touch_campaign": "weekly_digest",
+     "first_touch_at": "2026-12-03T16:31:20.734Z",
+     "last_touch_source": "email",
+     "last_touch_medium": "email",
+     "last_touch_campaign": "weekly_digest",
+     "last_touch_at": "2026-12-03T16:31:20.734Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C05",
+    "queue": "enterprise_ae",
+    "score": 80,
+    "reasons": [
+     "fit 55 (size 2400, director, buyer function)",
+     "intent 25 (demo form)",
+     "enterprise, high intent"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612109180610",
+    "company_action": "update",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": "378528583384",
+    "open_deals": 0,
+    "task_id": "433495285444",
+    "touch": {
+     "first_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "first_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:31:24.599Z",
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:31:24.599Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C06",
+    "queue": "sdr",
+    "score": 55,
+    "reasons": [
+     "fit 45 (size 300, director)",
+     "intent 10 (webinar)",
+     "midmarket, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612414524120",
+    "company_action": "create",
+    "company_id": "376534886106",
+    "company_matches": 0,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433575238393",
+    "touch": {
+     "first_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "first_touch_campaign": "scoring_webinar",
+     "first_touch_at": "2026-12-03T16:31:30.319Z",
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "scoring_webinar",
+     "last_touch_at": "2026-12-03T16:31:30.319Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C07",
+    "queue": "sdr",
+    "score": 40,
+    "reasons": [
+     "fit 35 (size 300, individual, buyer function)",
+     "intent 5 (content download)",
+     "midmarket, low intent, SDR qualifies first"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612305650399",
+    "company_action": "link",
+    "company_id": "376534886106",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": "433586622185",
+    "touch": {
+     "first_touch_source": "google",
+     "first_touch_medium": "organic",
+     "first_touch_campaign": "hygiene_checklist",
+     "first_touch_at": "2026-12-03T16:31:49.920Z",
+     "last_touch_source": "google",
+     "last_touch_medium": "organic",
+     "last_touch_campaign": "hygiene_checklist",
+     "last_touch_at": "2026-12-03T16:31:49.920Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C08",
+    "queue": "midmarket_ae",
+    "score": 67,
+    "reasons": [
+     "fit 42 (size 300, manager, buyer function)",
+     "intent 25 (demo form)",
+     "midmarket, high intent"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612412358344",
+    "company_action": "update",
+    "company_id": "376534886106",
+    "company_matches": 1,
+    "deal_id": "378234904277",
+    "open_deals": 0,
+    "task_id": "433574250180",
+    "touch": {
+     "first_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "first_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:31:53.935Z",
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:31:53.935Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C09",
+    "queue": "smb_ae",
+    "score": 75,
+    "reasons": [
+     "fit 40 (size 60, director, buyer function)",
+     "intent 35 (pricing page, said \"Need a call\")",
+     "smb, high intent"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612376518336",
+    "company_action": "create",
+    "company_id": "376737424119",
+    "company_matches": 0,
+    "deal_id": "378218678976",
+    "open_deals": 0,
+    "task_id": "433489605346",
+    "touch": {
+     "first_touch_source": "bing",
+     "first_touch_medium": "cpc",
+     "first_touch_campaign": "pricing",
+     "first_touch_at": "2026-12-03T16:31:59.024Z",
+     "last_touch_source": "bing",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "pricing",
+     "last_touch_at": "2026-12-03T16:31:59.024Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   },
+   {
+    "id": "C10",
+    "queue": "midmarket_ae",
+    "score": 80,
+    "reasons": [
+     "fit 55 (size 150, exec, buyer function)",
+     "intent 25 (demo form)",
+     "midmarket, high intent"
+    ],
+    "held": false,
+    "duplicate": false,
+    "contact_id": "612309456609",
+    "company_action": "create",
+    "company_id": "376607566567",
+    "company_matches": 0,
+    "deal_id": "378309491410",
+    "open_deals": 0,
+    "task_id": "433574588150",
+    "touch": {
+     "first_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "first_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:32:19.516Z",
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:32:19.516Z"
+    },
+    "first_touch_written": true,
+    "stored_touch": null,
+    "http": 200
+   }
+  ],
+  "pass2": [
+   {
+    "id": "C01",
+    "queue": "enterprise_ae",
+    "score": 70,
+    "reasons": [
+     "fit 60 (size 2400, exec, buyer function)",
+     "intent 10 (webinar)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612383817443",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "routing_webinar",
+     "last_touch_at": "2026-12-03T16:32:40.759Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "linkedin",
+     "last_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "last_touch_medium": "paid_social",
+     "first_touch_campaign": "routing_webinar",
+     "last_touch_campaign": "routing_webinar",
+     "first_touch_at": "2026-12-03T16:30:53.387Z",
+     "last_touch_at": "2026-12-03T16:30:53.387Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C02",
+    "queue": "enterprise_ae",
+    "score": 60,
+    "reasons": [
+     "fit 55 (size 2400, exec)",
+     "intent 5 (content download)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612381511395",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "cost_guide",
+     "last_touch_at": "2026-12-03T16:32:44.808Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "google",
+     "last_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "last_touch_medium": "cpc",
+     "first_touch_campaign": "cost_guide",
+     "last_touch_campaign": "cost_guide",
+     "first_touch_at": "2026-12-03T16:31:13.132Z",
+     "last_touch_at": "2026-12-03T16:31:13.132Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C03",
+    "queue": "enterprise_ae",
+    "score": 40,
+    "reasons": [
+     "fit 35 (size 2400, individual)",
+     "intent 5 (content download)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612303653593",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "email",
+     "last_touch_medium": "email",
+     "last_touch_campaign": "data_handling",
+     "last_touch_at": "2026-12-03T16:32:49.547Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "email",
+     "last_touch_source": "email",
+     "first_touch_medium": "email",
+     "last_touch_medium": "email",
+     "first_touch_campaign": "data_handling",
+     "last_touch_campaign": "data_handling",
+     "first_touch_at": "2026-12-03T16:31:16.969Z",
+     "last_touch_at": "2026-12-03T16:31:16.969Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C04",
+    "queue": "enterprise_ae",
+    "score": 42,
+    "reasons": [
+     "fit 40 (size 2400, individual, buyer function)",
+     "intent 2 (newsletter)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612149945070",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "email",
+     "last_touch_medium": "email",
+     "last_touch_campaign": "weekly_digest",
+     "last_touch_at": "2026-12-03T16:32:53.509Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "email",
+     "last_touch_source": "email",
+     "first_touch_medium": "email",
+     "last_touch_medium": "email",
+     "first_touch_campaign": "weekly_digest",
+     "last_touch_campaign": "weekly_digest",
+     "first_touch_at": "2026-12-03T16:31:20.734Z",
+     "last_touch_at": "2026-12-03T16:31:20.734Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C05",
+    "queue": "enterprise_ae",
+    "score": 80,
+    "reasons": [
+     "fit 55 (size 2400, director, buyer function)",
+     "intent 25 (demo form)",
+     "contact already owned, kept with the same queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612109180610",
+    "company_action": "link",
+    "company_id": "376714249969",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 1,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:32:57.916Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "google",
+     "last_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "last_touch_medium": "cpc",
+     "first_touch_campaign": "routing_demo",
+     "last_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:31:24.599Z",
+     "last_touch_at": "2026-12-03T16:31:24.599Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C06",
+    "queue": "midmarket_ae",
+    "score": 55,
+    "reasons": [
+     "fit 45 (size 300, director)",
+     "intent 10 (webinar)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612414524120",
+    "company_action": "link",
+    "company_id": "376534886106",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "scoring_webinar",
+     "last_touch_at": "2026-12-03T16:33:01.888Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "linkedin",
+     "last_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "last_touch_medium": "paid_social",
+     "first_touch_campaign": "scoring_webinar",
+     "last_touch_campaign": "scoring_webinar",
+     "first_touch_at": "2026-12-03T16:31:30.319Z",
+     "last_touch_at": "2026-12-03T16:31:30.319Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C07",
+    "queue": "midmarket_ae",
+    "score": 40,
+    "reasons": [
+     "fit 35 (size 300, individual, buyer function)",
+     "intent 5 (content download)",
+     "company already owned by this queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612305650399",
+    "company_action": "link",
+    "company_id": "376534886106",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 0,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "google",
+     "last_touch_medium": "organic",
+     "last_touch_campaign": "hygiene_checklist",
+     "last_touch_at": "2026-12-03T16:33:09.158Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "google",
+     "last_touch_source": "google",
+     "first_touch_medium": "organic",
+     "last_touch_medium": "organic",
+     "first_touch_campaign": "hygiene_checklist",
+     "last_touch_campaign": "hygiene_checklist",
+     "first_touch_at": "2026-12-03T16:31:49.920Z",
+     "last_touch_at": "2026-12-03T16:31:49.920Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C08",
+    "queue": "midmarket_ae",
+    "score": 67,
+    "reasons": [
+     "fit 42 (size 300, manager, buyer function)",
+     "intent 25 (demo form)",
+     "contact already owned, kept with the same queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612412358344",
+    "company_action": "link",
+    "company_id": "376534886106",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 1,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "google",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:33:18.442Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "google",
+     "last_touch_source": "google",
+     "first_touch_medium": "cpc",
+     "last_touch_medium": "cpc",
+     "first_touch_campaign": "routing_demo",
+     "last_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:31:53.935Z",
+     "last_touch_at": "2026-12-03T16:31:53.935Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C09",
+    "queue": "smb_ae",
+    "score": 75,
+    "reasons": [
+     "fit 40 (size 60, director, buyer function)",
+     "intent 35 (pricing page, said \"Need a call\")",
+     "contact already owned, kept with the same queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612376518336",
+    "company_action": "link",
+    "company_id": "376737424119",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 1,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "bing",
+     "last_touch_medium": "cpc",
+     "last_touch_campaign": "pricing",
+     "last_touch_at": "2026-12-03T16:33:22.408Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "bing",
+     "last_touch_source": "bing",
+     "first_touch_medium": "cpc",
+     "last_touch_medium": "cpc",
+     "first_touch_campaign": "pricing",
+     "last_touch_campaign": "pricing",
+     "first_touch_at": "2026-12-03T16:31:59.024Z",
+     "last_touch_at": "2026-12-03T16:31:59.024Z"
+    },
+    "http": 200
+   },
+   {
+    "id": "C10",
+    "queue": "midmarket_ae",
+    "score": 80,
+    "reasons": [
+     "fit 55 (size 150, exec, buyer function)",
+     "intent 25 (demo form)",
+     "contact already owned, kept with the same queue"
+    ],
+    "held": false,
+    "duplicate": true,
+    "contact_id": "612309456609",
+    "company_action": "link",
+    "company_id": "376607566567",
+    "company_matches": 1,
+    "deal_id": null,
+    "open_deals": 1,
+    "task_id": null,
+    "touch": {
+     "last_touch_source": "linkedin",
+     "last_touch_medium": "paid_social",
+     "last_touch_campaign": "routing_demo",
+     "last_touch_at": "2026-12-03T16:33:26.287Z"
+    },
+    "first_touch_written": false,
+    "stored_touch": {
+     "first_touch_source": "linkedin",
+     "last_touch_source": "linkedin",
+     "first_touch_medium": "paid_social",
+     "last_touch_medium": "paid_social",
+     "first_touch_campaign": "routing_demo",
+     "last_touch_campaign": "routing_demo",
+     "first_touch_at": "2026-12-03T16:32:19.516Z",
+     "last_touch_at": "2026-12-03T16:32:19.516Z"
+    },
+    "http": 200
+   }
+  ],
+  "bad": {
+   "no_key": {
+    "status": 401,
+    "error": "missing or wrong x-demo-key header",
+    "http": 401
+   },
+   "wrong_key": {
+    "status": 401,
+    "error": "missing or wrong x-demo-key header",
+    "http": 401
+   },
+   "unknown_role": {
+    "status": 400,
+    "errors": [
+     "buying_role must be one or more of BLOCKER, BUDGET_HOLDER, CHAMPION, DECISION_MAKER, END_USER, EXECUTIVE_SPONSOR, INFLUENCER, LEGAL_AND_COMPLIANCE, OTHER, or auto"
+    ],
+    "http": 400
+   },
+   "auto_mixed": {
+    "status": 400,
+    "errors": [
+     "auto cannot be mixed with roles"
+    ],
+    "http": 400
+   },
+   "no_email": {
+    "status": 400,
+    "errors": [
+     "email or contact_id required"
+    ],
+    "http": 400
+   },
+   "nobody": {
+    "status": 404,
+    "changed": false,
+    "write": false,
+    "message": "no contact with that email or id",
+    "buying_role": [
+     "CHAMPION"
+    ],
+    "dry_run": true,
+    "http": 404
+   }
+  },
+  "overrides": [
+   {
+    "status": 200,
+    "changed": true,
+    "write": true,
+    "contact_id": "612381511395",
+    "email": "marcus@quarlton.committee.example.com",
+    "before": {
+     "hs_buying_role": "",
+     "buying_role_source": "",
+     "buying_role_reason": ""
+    },
+    "properties": {
+     "hs_buying_role": "BLOCKER",
+     "buying_role_source": "rep",
+     "buying_role_reason": "Set by a rep 2026-12-03T16:33:29.530Z."
+    },
+    "message": "role set",
+    "buying_role": [
+     "BLOCKER"
+    ],
+    "dry_run": false,
+    "written": true,
+    "http": 200
+   },
+   {
+    "status": 200,
+    "changed": false,
+    "write": false,
+    "contact_id": "612381511395",
+    "email": "marcus@quarlton.committee.example.com",
+    "before": {
+     "hs_buying_role": "BLOCKER",
+     "buying_role_source": "rep",
+     "buying_role_reason": "Set by a rep 2026-12-03T16:33:29.530Z."
+    },
+    "properties": {},
+    "message": "already set: nothing written",
+    "buying_role": [
+     "BLOCKER"
+    ],
+    "dry_run": false,
+    "http": 200
+   }
+  ]
+ },
+ "override": {
+  "checks": {
+   "C06 -> DECISION_MAKER by a rep after run 1: 200 changed, written; the same again: 200, no change": true,
+   "C06 held the job's guess before (source title_rule)": true
+  },
+  "overrides": [
+   {
+    "status": 200,
+    "changed": true,
+    "write": true,
+    "contact_id": "612414524120",
+    "email": "theo@brindlecove.committee.example.com",
+    "before": {
+     "hs_buying_role": "INFLUENCER",
+     "buying_role_source": "title_rule",
+     "buying_role_reason": "Set by the committee job: INFLUENCER. INFLUENCER: title \"Marketing Director\" (director, marketing)."
+    },
+    "properties": {
+     "hs_buying_role": "DECISION_MAKER",
+     "buying_role_source": "rep",
+     "buying_role_reason": "Set by a rep 2026-12-03T16:33:50.019Z."
+    },
+    "message": "role set",
+    "buying_role": [
+     "DECISION_MAKER"
+    ],
+    "dry_run": false,
+    "written": true,
+    "http": 200
+   },
+   {
+    "status": 200,
+    "changed": false,
+    "write": false,
+    "contact_id": "612414524120",
+    "email": "theo@brindlecove.committee.example.com",
+    "before": {
+     "hs_buying_role": "DECISION_MAKER",
+     "buying_role_source": "rep",
+     "buying_role_reason": "Set by a rep 2026-12-03T16:33:50.019Z."
+    },
+    "properties": {},
+    "message": "already set: nothing written",
+    "buying_role": [
+     "DECISION_MAKER"
+    ],
+    "dry_run": false,
+    "http": 200
+   }
+  ]
+ },
+ "check": {
+  "ran_at": "2026-12-03T16:34:35.515Z",
+  "execution_ids": {
+   "j1": "375579",
+   "j2": "375583",
+   "j3": "375585",
+   "r1": "375586",
+   "r2": "375587"
+  },
+  "checks": {
+   "pass 1: all 10 leads answered 200, queues as planned": true,
+   "pass 1: 4 companies, deals only for C05, C08, C09, C10": true,
+   "pass 2: 10/10 duplicate, nothing created": true,
+   "pass 2: exactly 1 company per committee domain (company_matches = 1 for 10/10)": true,
+   "bad overrides: no key 401, wrong key 401, unknown role 400, auto mixed 400, no email 400, unknown contact 404; none wrote": true,
+   "C02 -> BLOCKER by a rep before run 1: 200 changed, written; the same again: 200, no change": true,
+   "C06 -> DECISION_MAKER by a rep after run 1: 200 changed, written; the same again: 200, no change": true,
+   "C06 held the job's guess before (source title_rule)": true,
+   "5 test runs: manual executions, all succeeded (j1, j2, j3 of the committee job; r1, r2 of the funnel report)": true,
+   "j1: every open demo deal = the offline plan (16 deals: company, contacts, flags, task subject)": true,
+   "j1: 15 tasks created, one per deal that needs one, all on demo deals": true,
+   "j1: roles written only to demo contacts (22), never to C02 (the rep's)": true,
+   "j1: Quarlton covered (no task), Brindlecove and Marrowfield \"find the decision maker\", Tessgrove \"find a second contact\"": true,
+   "j2: writes nothing (0 roles, 0 tasks); every task j1 opened is \"exists\"": true,
+   "j2: C06's rep role kept; Brindlecove now has a decision maker; the deals = the offline plan with both overrides": true,
+   "j3: a dry run (write false, nothing written)": true,
+   "read-back: every committee contact's stored roles and source = the offline plan (23 contacts)": true,
+   "read-back: one committee task per deal at most": true,
+   "read-back: the 10 committee leads all hold a role": true,
+   "report: committee section = the SQL recount (committee_recount.sql) of the rows j3 read": true,
+   "report: r1 = r2": true,
+   "report: r1 and r2 made 0 writes (only search and batch-read nodes ran)": true,
+   "committee and funnel workflows are inactive (schedules off)": true
+  },
+  "role_misses": [],
+  "truth": {
+   "open_deals": 16,
+   "single_threaded": 12,
+   "no_decision_maker": 9,
+   "no_champion": 0,
+   "covered": 2,
+   "contacts": 23,
+   "by_role": {
+    "BLOCKER": 1,
+    "BUDGET_HOLDER": 0,
+    "CHAMPION": 17,
+    "DECISION_MAKER": 7,
+    "END_USER": 4,
+    "EXECUTIVE_SPONSOR": 0,
+    "INFLUENCER": 10,
+    "LEGAL_AND_COMPLIANCE": 1,
+    "OTHER": 0
+   },
+   "by_source": {
+    "title_rule": 4,
+    "behaviour": 17,
+    "rep": 2,
+    "none": 0
+   }
+  },
+  "report": {
+   "open_deals": 16,
+   "single_threaded": 12,
+   "no_decision_maker": 9,
+   "no_champion": 0,
+   "covered": 2,
+   "contacts": 23,
+   "by_role": {
+    "BLOCKER": 1,
+    "BUDGET_HOLDER": 0,
+    "CHAMPION": 17,
+    "DECISION_MAKER": 7,
+    "END_USER": 4,
+    "EXECUTIVE_SPONSOR": 0,
+    "INFLUENCER": 10,
+    "LEGAL_AND_COMPLIANCE": 1,
+    "OTHER": 0
+   },
+   "by_source": {
+    "title_rule": 4,
+    "behaviour": 17,
+    "rep": 2,
+    "none": 0
+   },
+   "skipped_non_demo_deals": 0,
+   "no_company": 0,
+   "search_total": 16,
+   "truncated": false
+  },
+  "summary": {
+   "j1": "Buying committee 2026-12-03T16:33:35.508Z: 16 open deals (12 single-threaded, 10 no decision maker, 0 no champion, 1 covered), 23 contacts; 22 roles written (0 hand edits kept), 15 tasks created, 0 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts.",
+   "j2": "Buying committee 2026-12-03T16:33:55.032Z: 16 open deals (12 single-threaded, 9 no decision maker, 0 no champion, 2 covered), 23 contacts; 0 roles written (0 hand edits kept), 0 tasks created, 15 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts.",
+   "j3": "Buying committee 2026-12-03T16:34:03.169Z: 16 open deals (12 single-threaded, 9 no decision maker, 0 no champion, 2 covered), 23 contacts; 0 roles written (0 hand edits kept), 0 tasks created, 15 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts."
+  },
+  "skipped": {
+   "non_demo_deals": 0,
+   "no_company": [],
+   "non_demo_contacts": 0
+  },
+  "deals_j1": [
+   "BrightPath Learning | 1 | true | true | false | false | [smb_ae] Multi-thread: find the decision maker at BrightPath Learning",
+   "Brindlecove Health | 3 | false | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Brindlecove Health",
+   "Greenline Energy | 1 | true | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Greenline Energy",
+   "Harbor Retail | 1 | true | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Harbor Retail",
+   "Kraftwerk Tools | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Kraftwerk Tools",
+   "Lumen Health | 3 | false | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+   "Lumen Health | 3 | false | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+   "Marrowfield Retail | 1 | true | true | false | false | [smb_ae] Multi-thread: find the decision maker at Marrowfield Retail",
+   "Northwind Freight | 1 | true | false | false | false | [midmarket_ae] Multi-thread: find a second contact at Northwind Freight",
+   "OrbitPay | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at OrbitPay",
+   "PixelCrate | 1 | true | false | false | false | [smb_ae] Multi-thread: find a second contact at PixelCrate",
+   "Quarlton Systems | 5 | false | false | false | true | -",
+   "Summit Insurance Group | 1 | true | false | false | false | [enterprise_ae] Multi-thread: find a second contact at Summit Insurance Group",
+   "Taller Verde | 1 | true | false | false | false | [smb_ae] Multi-thread: find a second contact at Taller Verde",
+   "Tessgrove Labs | 1 | true | false | false | false | [midmarket_ae] Multi-thread: find a second contact at Tessgrove Labs",
+   "Vistula Logistics | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Vistula Logistics"
+  ],
+  "deals_expected": [
+   "BrightPath Learning | 1 | true | true | false | false | [smb_ae] Multi-thread: find the decision maker at BrightPath Learning",
+   "Brindlecove Health | 3 | false | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Brindlecove Health",
+   "Greenline Energy | 1 | true | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Greenline Energy",
+   "Harbor Retail | 1 | true | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Harbor Retail",
+   "Kraftwerk Tools | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Kraftwerk Tools",
+   "Lumen Health | 3 | false | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+   "Lumen Health | 3 | false | true | false | false | [enterprise_ae] Multi-thread: find the decision maker at Lumen Health",
+   "Marrowfield Retail | 1 | true | true | false | false | [smb_ae] Multi-thread: find the decision maker at Marrowfield Retail",
+   "Northwind Freight | 1 | true | false | false | false | [midmarket_ae] Multi-thread: find a second contact at Northwind Freight",
+   "OrbitPay | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at OrbitPay",
+   "PixelCrate | 1 | true | false | false | false | [smb_ae] Multi-thread: find a second contact at PixelCrate",
+   "Quarlton Systems | 5 | false | false | false | true | -",
+   "Summit Insurance Group | 1 | true | false | false | false | [enterprise_ae] Multi-thread: find a second contact at Summit Insurance Group",
+   "Taller Verde | 1 | true | false | false | false | [smb_ae] Multi-thread: find a second contact at Taller Verde",
+   "Tessgrove Labs | 1 | true | false | false | false | [midmarket_ae] Multi-thread: find a second contact at Tessgrove Labs",
+   "Vistula Logistics | 1 | true | true | false | false | [midmarket_ae] Multi-thread: find the decision maker at Vistula Logistics"
+  ],
+  "tasks_per_deal": {
+   "378234904277": 1,
+   "378453915360": 1,
+   "378526789354": 1,
+   "378285986532": 1,
+   "378392278719": 1,
+   "378374535888": 1,
+   "378309491410": 1,
+   "378218678976": 1,
+   "378218675902": 1,
+   "378252905163": 1,
+   "378254662352": 1,
+   "378457434846": 1,
+   "378245684927": 1,
+   "378261988073": 1,
+   "378284143290": 1
+  }
+ }
+}

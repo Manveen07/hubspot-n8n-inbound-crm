@@ -28,6 +28,7 @@ const WRONG_KEY = "wrong-key-0000000000000000000000000000";
 const BEFORE_RUN = { id: "C02", role: "BLOCKER" }; // a rep's role set before the job ever ran: run 1 must keep it
 const AFTER_RUN = { id: "C06", role: "DECISION_MAKER" }; // a rep's role set after run 1: run 2 keeps it, and Brindlecove is covered
 const NOBODY = "nobody@not-a-demo.invalid"; // the reserved .invalid domain: no such contact
+const SEARCH_LAG_MS = 15000; // HubSpot's search finds a new record a few seconds after it is written
 const FREE = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "proton.me", "aol.com"];
 const csv = (f) => readCsv(path.join(__dirname, f));
 const leadOf = (r) => { const { expect_queue, expect_roles, expect_source, routed_to_by_hand, ...l } = r; return l; };
@@ -163,7 +164,13 @@ async function seed() {
   const leads = csv("committee-leads.csv");
   const email = Object.fromEntries(leads.map((r) => [r.id, r.email]));
   const pass1 = [], pass2 = [];
-  for (const l of leads) pass1.push({ id: l.id, ...(await post(ROUTING_HOOK, leadOf(l))) });
+  // colleagues fill forms minutes apart, not seconds: after a lead creates its company, wait until HubSpot's search can see it
+  // before the next person from that domain (3 Dec, first try: C02 and C07 came 2 s after C01 / C06 and each made a second company)
+  for (const l of leads) {
+    const r = { id: l.id, ...(await post(ROUTING_HOOK, leadOf(l))) };
+    pass1.push(r);
+    if (r.company_action === "create") await new Promise((ok) => setTimeout(ok, SEARCH_LAG_MS));
+  }
   for (const l of leads) pass2.push({ id: l.id, ...(await post(ROUTING_HOOK, leadOf(l))) });
   const bad = {
     no_key: await post(DECISION_HOOK, roleBody(email.C01, "CHAMPION", { dry_run: true }), null),
@@ -182,6 +189,7 @@ async function seed() {
     "pass 1: all 10 leads answered 200, queues as planned": pass1.every((r) => r.http === 200 && r.queue === want[r.id]),
     "pass 1: 4 companies, deals only for C05, C08, C09, C10": companies.size === 4 && dealsMade.join(",") === "C05,C08,C09,C10",
     "pass 2: 10/10 duplicate, nothing created": pass2.every((r) => r.http === 200 && r.duplicate && !r.deal_id && !r.task_id && r.company_action !== "create"),
+    "pass 2: exactly 1 company per committee domain (company_matches = 1 for 10/10)": pass2.every((r) => r.company_matches === 1),
     "bad overrides: no key 401, wrong key 401, unknown role 400, auto mixed 400, no email 400, unknown contact 404; none wrote":
       [bad.no_key.http, bad.wrong_key.http, bad.unknown_role.http, bad.auto_mixed.http, bad.no_email.http, bad.nobody.http].join(",") === "401,401,400,400,400,404" &&
       Object.values(bad).every((b) => !b.written),

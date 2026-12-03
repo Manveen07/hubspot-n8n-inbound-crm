@@ -346,6 +346,117 @@ Three things went wrong on the way:
 - **The funnel seed failed twice, one post in 300 each time** (lead F293, then F175). Each answered 500 because HubSpot answered 429 "You have reached your secondly limit" at the routing workflow's "Find company" search, before anything was written. The routing workflow's code is the same as on `main`. Fix in the check script: `funnel_live.js seed` now retries a 500 once after 3 s and lists the leads it retried; the passing run retried F173 (`info  posts retried once after a 500: F173`). Its "0 flagged duplicate" and 300/300 offline-match checks still guard against a retry hiding a real fault.
 - **A hygiene prep was cut off** by a session stop part-way through; it was redone after a reset.
 
+## Result, 3 Dec 2026 (feature 10: buying committee)
+
+23 of 23 committee checks passed on the full demo portal (the inbound replay, the agency hand-offs with their outcomes and watchdog runs, and the 4 made-up committee companies), and the earlier checks that the change touches passed again. Every number below is from a run on 3 Dec; times are UTC.
+
+**HubSpot facts, read live** (setup execution 373042, its new read-only "Portal check"): `hs_buying_role` exists on this free portal, HubSpot-defined, a multi-select checkbox, `readOnlyValue: false`, with 9 values (`BLOCKER`, `BUDGET_HOLDER`, `CHAMPION`, `DECISION_MAKER`, `END_USER`, `EXECUTIVE_SPONSOR`, `INFLUENCER`, `LEGAL_AND_COMPLIANCE`, `OTHER`). Deal-to-contact associations: only HubSpot's unlabeled default (typeId 3), so roles live on the contact. Task-to-deal: typeId 216. The job's run j1 then wrote `hs_buying_role` on 22 contacts with no error, so the API does write it.
+
+**Deploy and fields.** `deploy.py` created the 9th workflow, "Inbound CRM: buying committee" (id `uIGqNKRemi8Ni5DN`, inactive, moved into the project folder), then pushed all 9 (live code matches, live exports = the offline exports). The setup run (execution 373343) answered 201 for `buying_role_source` and `buying_role_reason`, 409 for the 36 fields that already existed, 200 twice for the option lists.
+
+**Predictions, written before the runs** (15:35 UTC):
+
+- replay 14 of 14; decision 16 of 16 then 5 of 5; funnel 15 of 15; hand-off 13 of 13 then 24 of 24. Result: held (all four).
+- committee: 16 open demo deals (12 single-threaded, 10 no decision maker, 0 no champion, 1 covered), 23 committee contacts, 22 role writes in run 1, 15 tasks, run 2 writes nothing, report = SQL recount. Result: held (j1 printed exactly these numbers, from `node committee_live.js plan`'s offline model of the portal).
+- committee seed 5 of 5. Result: missed on the first try (4 of 5: two duplicate companies, below), held after the fix (6 of 6 with the new company check).
+
+**The earlier checks, each from its own reset** (they share the portal):
+
+- Rep decisions (the decision webhook gained the role branch): reset (373348), `replay_live.js` 14 of 14, `decision_live.js run` 16 of 16, one watchdog run (373651: `SLA watchdog ...: 0 overdue first-touch tasks, 0 escalated now, 0 already escalated; 6 completed, 6 speed-to-lead recorded (median 4 min).`), `decision_live.js watchdog 373651` 5 of 5. Record: `decision-live-2026-12-03.json`.
+- Funnel report (it gained the committee section): reset (373654), `funnel_live.js seed`: 300 posts answered 200, 300/300 = offline `route()`, 141 deals and 233 first-touch tasks = offline, but **`FAIL  seed: at most 2 posts retried after a 500`**: HubSpot's per-second limit made 3 posts (F041, F239, F268) answer 500 and they were retried once (the known limit in "Known limits"; the routing code is unchanged). `simulate` 1 of 1, four manual runs (complete 374294, close 374323, r1 374349, r2 374361), `funnel_live.js check` 15 of 15 with the same numbers as 2 Dec: `300 leads -> 214 MQL -> 66 SQL -> 54 deals -> 16 won; SLA hit rate 74% (167/225)`, `report runs made 0 writes (only search and batch-read nodes ran)`. The new section on that data read 70 open deals and skipped 0 non-demo deals (no committee run had happened, so every contact was `none`). Record: `funnel-live-2026-12-03.json`.
+- Hand-off and the demo state: below.
+
+**The demo state, rebuilt from a reset and checked** (reset 375071):
+
+1. `node replay_live.js`: 14 of 14 (12 deals).
+2. `node handoff_live.js run`: 13 of 13. `node handoff_live.js outcomes`, then the watchdog's "Test run" with `complete` (375509), `w1` (375511: `Hand-off watchdog ...: 5 overdue hand-offs, 5 escalated now (5 manager tasks), 0 already escalated; 7 answered, 7 first answers recorded (median 25 min); 0 unreadable.`), `w2` (375514), `read` (375517), the funnel report's "Test run" with `r1` (375520), `r2` (375535); `node handoff_live.js check ...`: 24 of 24 (the report's committee nodes are on its read-only list). Record: `handoff-live-2026-12-03.json`.
+3. `node committee_live.js seed`:
+
+```
+run   C01  200 sdr                company create
+run   C02  200 sdr                company link
+run   C03  200 sdr                company link
+run   C04  200 sdr                company link
+run   C05  200 enterprise_ae deal company update
+run   C06  200 sdr                company create
+run   C07  200 sdr                company link
+run   C08  200 midmarket_ae  deal company update
+run   C09  200 smb_ae        deal company create
+run   C10  200 midmarket_ae  deal company create
+run   bad overrides: no_key 401, wrong_key 401, unknown_role 400, auto_mixed 400, no_email 400, nobody 404
+run   C02 override: 200 changed true; again: 200 changed false
+PASS  pass 1: all 10 leads answered 200, queues as planned
+PASS  pass 1: 4 companies, deals only for C05, C08, C09, C10
+PASS  pass 2: 10/10 duplicate, nothing created
+PASS  pass 2: exactly 1 company per committee domain (company_matches = 1 for 10/10)
+PASS  bad overrides: no key 401, wrong key 401, unknown role 400, auto mixed 400, no email 400, unknown contact 404; none wrote
+PASS  C02 -> BLOCKER by a rep before run 1: 200 changed, written; the same again: 200, no change
+```
+
+4. The committee workflow's "Test run" with `{}` (j1, 375579); `node committee_live.js override`:
+
+```
+run   C06 before: INFLUENCER (title_rule); after: DECISION_MAKER (rep)
+PASS  C06 -> DECISION_MAKER by a rep after run 1: 200 changed, written; the same again: 200, no change
+PASS  C06 held the job's guess before (source title_rule)
+```
+
+5. The committee "Test run" with `{}` (j2, 375583), with `{ "dry_run": true }` (j3, 375585), the funnel report "Test run" with `{}` twice (r1 375586, r2 375587); `node committee_live.js check j1=375579 j2=375583 j3=375585 r1=375586 r2=375587`:
+
+```
+run   j1  Buying committee 2026-12-03T16:33:35.508Z: 16 open deals (12 single-threaded, 10 no decision maker, 0 no champion, 1 covered), 23 contacts; 22 roles written (0 hand edits kept), 15 tasks created, 0 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts.
+run   j2  Buying committee 2026-12-03T16:33:55.032Z: 16 open deals (12 single-threaded, 9 no decision maker, 0 no champion, 2 covered), 23 contacts; 0 roles written (0 hand edits kept), 0 tasks created, 15 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts.
+run   j3  Buying committee 2026-12-03T16:34:03.169Z: 16 open deals (12 single-threaded, 9 no decision maker, 0 no champion, 2 covered), 23 contacts; 0 roles written (0 hand edits kept), 0 tasks created, 15 already had one; skipped 0 non-demo deals, 0 with no company, 0 non-demo contacts.
+run   r1  Committee: 16 open deals, 12 single-threaded, 9 with no decision maker, 0 with no champion, 2 covered; 23 contacts (roles by source: 4 title rule, 17 behaviour, 2 rep, 0 none).
+PASS  pass 1: all 10 leads answered 200, queues as planned
+PASS  pass 1: 4 companies, deals only for C05, C08, C09, C10
+PASS  pass 2: 10/10 duplicate, nothing created
+PASS  pass 2: exactly 1 company per committee domain (company_matches = 1 for 10/10)
+PASS  bad overrides: no key 401, wrong key 401, unknown role 400, auto mixed 400, no email 400, unknown contact 404; none wrote
+PASS  C02 -> BLOCKER by a rep before run 1: 200 changed, written; the same again: 200, no change
+PASS  C06 -> DECISION_MAKER by a rep after run 1: 200 changed, written; the same again: 200, no change
+PASS  C06 held the job's guess before (source title_rule)
+PASS  5 test runs: manual executions, all succeeded (j1, j2, j3 of the committee job; r1, r2 of the funnel report)
+PASS  j1: every open demo deal = the offline plan (16 deals: company, contacts, flags, task subject)
+PASS  j1: 15 tasks created, one per deal that needs one, all on demo deals
+PASS  j1: roles written only to demo contacts (22), never to C02 (the rep's)
+PASS  j1: Quarlton covered (no task), Brindlecove and Marrowfield "find the decision maker", Tessgrove "find a second contact"
+PASS  j2: writes nothing (0 roles, 0 tasks); every task j1 opened is "exists"
+PASS  j2: C06's rep role kept; Brindlecove now has a decision maker; the deals = the offline plan with both overrides
+PASS  j3: a dry run (write false, nothing written)
+PASS  read-back: every committee contact's stored roles and source = the offline plan (23 contacts)
+PASS  read-back: one committee task per deal at most
+PASS  read-back: the 10 committee leads all hold a role
+PASS  report: committee section = the SQL recount (committee_recount.sql) of the rows j3 read
+PASS  report: r1 = r2
+PASS  report: r1 and r2 made 0 writes (only search and batch-read nodes ran)
+PASS  committee and funnel workflows are inactive (schedules off)
+info  skipped by the demo guard in j1: {"non_demo_deals":0,"no_company":[],"non_demo_contacts":0}
+```
+
+Record: `committee-live-2026-12-03.json`. The portal is left in this state for the walkthrough: 16 open deals, 15 `Multi-thread` tasks, roles on 23 contacts (C02 Blocker and C06 Decision maker set by a rep).
+
+**What went wrong first.** The first committee seed (after its own reset and the hand-off check, which passed 13 of 13 and 24 of 24; started 16:18 UTC) printed `FAIL  pass 1: 4 companies, deals only for C05, C08, C09, C10`: C02 and C07 were posted two seconds after the first person from their company, before HubSpot's search could find the company that person had just made, so each made a second Quarlton Systems and Brindlecove Health (`company_matches` 2 in pass 2). That is the race already under "Known limits" (two people from a brand-new company seconds apart). Real colleagues don't fill forms seconds apart, so the seed now waits 15 s after a lead creates its company and checks `company_matches = 1` for all 10; the demo state was rebuilt from a reset and passed. Before that, one stray second `replay_live.js` ran by mistake on a fresh replay; the next reset archived exactly one replay's 15 tasks, and the state was rebuilt anyway.
+
+**Title check:** `node committee_score.js` prints `not yet scored (0 of 40 labelled): fill role_by_hand in committee-titles.csv, then run this again`. No accuracy is claimed until Manveen labels the 40 titles.
+
+**To rebuild this demo state from scratch** (after `python3 deploy.py` and one setup run): run the reset workflow (manual), then:
+
+```
+node replay_live.js
+node handoff_live.js run
+node handoff_live.js outcomes      # prints 6 bodies: run them as manual executions, in order:
+                                   # watchdog "Test run": complete, w1, w2, read; funnel report "Test run": r1, r2
+node handoff_live.js check complete=<id> w1=<id> w2=<id> read=<id> r1=<id> r2=<id>
+node committee_live.js seed
+#   committee "Test run" with {}                              -> j1
+node committee_live.js override
+#   committee "Test run" with {}                              -> j2
+#   committee "Test run" with { "dry_run": true }             -> j3
+#   funnel report "Test run" with {} twice                    -> r1, r2
+node committee_live.js check j1=<id> j2=<id> j3=<id> r1=<id> r2=<id>
+```
+
 ## Blind review of the routing (23 Nov 2026)
 
 A fresh Claude reviewer that never saw `RULES.md` or the code routed the 20 leads from the table alone, given only one-line queue meanings (no size cut-offs): `reviewer-labels.csv`. The rules agreed with it on 18 of 20; after the L13 fix they agree on **19 of 20**. These are AI labels, not hand labels; `routed_to_by_hand` stays empty for a human labeller.
