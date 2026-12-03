@@ -856,6 +856,20 @@ PROPS = [
 ]
 
 
+PORTAL_CHECK_JS = """
+const r = (n) => $(n).first().json;
+const role = r('Read buying role field');
+const b = role.body || {};
+const labels = (n) => ({ status: r(n).statusCode, results: ((r(n).body || {}).results || []).map((x) => ({ category: x.category, typeId: x.typeId, label: x.label ?? null })) });
+return [{ json: {
+  buying_role: { status: role.statusCode, name: b.name ?? null, type: b.type ?? null, fieldType: b.fieldType ?? null, hubspotDefined: b.hubspotDefined ?? null,
+    readOnlyValue: b.modificationMetadata?.readOnlyValue ?? null, options: (b.options || []).map((o) => ({ value: o.value, label: o.label, hidden: o.hidden })) },
+  deal_contact_labels: labels('Read deal-contact labels'),
+  task_deal_labels: labels('Read task-deal labels'),
+} }];
+"""
+
+
 def setup_nodes() -> tuple[list[dict], dict]:
     defs = json.dumps([{"objectType": o, "def": d} for o, d in PROPS])
     updates = json.dumps(
@@ -902,12 +916,46 @@ def setup_nodes() -> tuple[list[dict], dict]:
             ),
             [880, 0],
         ),
+        # feature 10: read-only portal check, run before the committee relies on them: HubSpot's own buying role field
+        # (exists? which values? writable by the API?) and the association labels between deals, contacts and tasks
+        (
+            hubspot(
+                "Read buying role field",
+                "GET",
+                f"{API}/crm/v3/properties/contacts/hs_buying_role",
+                never_error=True,
+            ),
+            [220, 300],
+        ),
+        (
+            hubspot(
+                "Read deal-contact labels",
+                "GET",
+                f"{API}/crm/v4/associations/deals/contacts/labels",
+                never_error=True,
+            ),
+            [440, 300],
+        ),
+        (
+            hubspot(
+                "Read task-deal labels",
+                "GET",
+                f"{API}/crm/v4/associations/tasks/deals/labels",
+                never_error=True,
+            ),
+            [660, 300],
+        ),
+        (code("Portal check", PORTAL_CHECK_JS), [880, 300]),
     ]
     edges = [
         ("Run once", 0, "Property definitions"),
+        ("Run once", 0, "Read buying role field"),
         ("Property definitions", 0, "Create property"),
         ("Create property", 0, "Option updates"),
         ("Option updates", 0, "Update options"),
+        ("Read buying role field", 0, "Read deal-contact labels"),
+        ("Read deal-contact labels", 0, "Read task-deal labels"),
+        ("Read task-deal labels", 0, "Portal check"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
 
