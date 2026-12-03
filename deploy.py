@@ -1,13 +1,13 @@
-"""Builds the 8 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report, outbound reply
-hand-off) from this folder and pushes them through n8n's API.
+"""Builds the 9 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report, outbound reply
+hand-off, buying committee) from this folder and pushes them through n8n's API.
 
 Source of truth: route.js + glue.js (the routing code), sla.js + sla_glue.js (the watchdog code),
 decision.js + decision_glue.js (the rep decision code), hygiene.js + hygiene_glue.js (the nightly hygiene code),
-funnel.js + funnel_glue.js (the weekly funnel report), handoff.js + handoff_glue.js (the outbound reply hand-off)
-and the node lists below. Never edit the workflows in the n8n UI;
+funnel.js + funnel_glue.js (the weekly funnel report), handoff.js + handoff_glue.js (the outbound reply hand-off),
+committee.js + committee_*glue.js (the buying committee, its rep override and report section) and the node lists below. Never edit the workflows in the n8n UI;
 change this file, run it, and commit. It re-reads each workflow after the push and checks the live code matches.
 Reads everything instance-specific from .env (never printed; key names in .env.example): N8N_URL, N8N_API_KEY,
-the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 8 workflow ids.
+the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 9 workflow ids.
 Where .env is: $INBOUND_ENV_FILE, else .env in this folder, else ../../.env. Run: python3 deploy.py
 A workflow id missing from .env: this file creates that workflow (inactive), prints the id to add, and stops.
 python3 deploy.py --export: offline, rebuilds every *-workflow.json export from this folder; never reads .env or calls n8n.
@@ -24,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # --export builds the exports offline: env() and call() refuse to run, cred() returns the placeholder
 OFFLINE = "--export" in sys.argv
-# .env key per workflow. The schedules of the watchdog (feature 5, hourly), hygiene (feature 7, nightly) and funnel
-# report (feature 8, weekly) stay OFF: this file never activates them, it is the owner's call; they run as manual
+# .env key per workflow. The schedules of the watchdog (feature 5, hourly), hygiene (feature 7, nightly), funnel
+# report (feature 8, weekly) and buying committee (feature 10, nightly) stay OFF: this file never activates them, it is the owner's call; they run as manual
 # executions through n8n's MCP server. Rep decision (feature 6) and the outbound reply hand-off are webhook only, no
 # schedule, so they are kept ACTIVE (a webhook listens only on an active workflow).
 ID_KEYS = {
@@ -37,6 +37,7 @@ ID_KEYS = {
     "HYGIENE_ID": "INBOUND_WF_HYGIENE_ID",
     "FUNNEL_ID": "INBOUND_WF_FUNNEL_ID",
     "HANDOFF_ID": "INBOUND_WF_HANDOFF_ID",
+    "COMMITTEE_ID": "INBOUND_WF_COMMITTEE_ID",
 }
 FOLDER = "Inbound routing (portfolio demo)"
 # the exported *-workflow.json files carry this instead of the real credential, so they hold nothing instance-specific
@@ -1650,6 +1651,9 @@ def decision_nodes() -> tuple[list[dict], list]:
         f" + 'properties={','.join(DECISION_CONTACT_PROPS)}&associations=deals,tasks' }}}}"
     )
     out_nodes, out_edges = outcome_nodes()
+    role_n, role_e = role_nodes()
+    # feature 10: a body that is not a hand-off outcome but has buying_role takes the role branch; any other, the inbound path
+    out_edges = [("Hand-off outcome?", 1, "Buying role?") if e == ("Hand-off outcome?", 1, "Check decision") else e for e in out_edges]
     nodes = [
         (
             {
@@ -1759,6 +1763,7 @@ def decision_nodes() -> tuple[list[dict], list]:
         (code("Build response", DECISION_RESPONSE_JS), [3300, 100]),
         (respond("Respond decided", j("$json")), [3520, 100]),
         *out_nodes,
+        *role_n,
     ]
     edges = [
         ("Rep decision", 0, "Check key"),
@@ -1766,6 +1771,7 @@ def decision_nodes() -> tuple[list[dict], list]:
         ("Key ok?", 0, "Hand-off outcome?"),
         ("Key ok?", 1, "Respond 401"),
         *out_edges,
+        *role_e,
         ("Check decision", 0, "Valid?"),
         ("Valid?", 0, "Read contact"),
         ("Valid?", 1, "Respond 400"),
@@ -2479,6 +2485,9 @@ def funnel_nodes() -> tuple[list[dict], list]:
             [4400, 300],
         ),
         (code("Outbound section", handoff_code("handoff_report_glue.js")), [4620, 400]),
+        # committee section (feature 10): the committee job's read chain without tasks, then counts. Reads only
+        *committee_read_nodes(4840, 600, with_tasks=False)[0],
+        (code("Committee section", committee_code("committee_reads_glue.js", "committee_report_glue.js")), [7040, 400]),
         # test path: move demo deals to closed won / lost (guarded in dealMoves: every contact on the deal is example.com)
         (
             hubspot(
@@ -2555,6 +2564,10 @@ def funnel_nodes() -> tuple[list[dict], list]:
         ("Read outbound contacts", 0, "Outbound task links"),
         ("Outbound task links", 0, "Read outbound tasks"),
         ("Read outbound tasks", 0, "Outbound section"),
+        ("Outbound section", 0, "Find open deals"),
+        *committee_read_nodes(4840, 600, with_tasks=False)[1],
+        ("Any open deals?", 1, "Committee section"),
+        ("Read committee contacts", 0, "Committee section"),
         ("Deal contacts", 0, "Read deals to move"),
         ("Read deals to move", 0, "Deal contact emails"),
         ("Deal contact emails", 0, "Plan moves"),
@@ -2564,6 +2577,287 @@ def funnel_nodes() -> tuple[list[dict], list]:
         ("Move deals", 0, "Moves summary"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# ---------- feature 10: buying committee ----------
+# Nightly schedule (left OFF, 03:00, after hygiene) + a test webhook run only as a manual execution while the workflow is
+# inactive. Test body: {} runs now, { dry_run: true } plans and returns the read-back without writing, { now } moves the clock.
+# Reads: open deals (one search), then batch reads by id. Writes: committee tasks first, then roles (hs_buying_role,
+# buying_role_source, buying_role_reason) on demo contacts only. The same read chain feeds the funnel report's committee section.
+def committee_code(*glues: str) -> str:
+    """hygiene.js's rules (seniorityOf / functionOf), committee.js's, then the named glue files, for one Code node."""
+    pure = lambda f: (HERE / f).read_text(encoding="utf-8").split("\nif (typeof module")[0]  # noqa: E731
+    return "\n".join([pure("hygiene.js"), pure("committee.js")] + [(HERE / g).read_text(encoding="utf-8") for g in glues])
+
+
+COMMITTEE_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "jobtitle",
+    "routed_to",
+    "last_submission_id",
+    "handoff_source",
+    "agency_reply_log",
+    "handoff_outcome",
+    "hs_buying_role",
+    "buying_role_source",
+    "buying_role_reason",
+]
+OPEN_DEALS_SEARCH = j(
+    '{ filterGroups: [{ filters: [{ propertyName: "pipeline", operator: "EQ", value: "default" },'
+    ' { propertyName: "dealstage", operator: "NOT_IN", values: ["closedwon", "closedlost"] }] }],'
+    ' properties: ["dealname", "dealstage", "pipeline"], sorts: [{ propertyName: "createdate", direction: "DESCENDING" }], limit: 100 }'
+)
+DEAL_INPUTS = '$("Open deal ids").first().json.ids.map(id => ({ id }))'
+COMPANY_INPUTS = '$("Committee company ids").first().json.company_ids.map(id => ({ id }))'
+
+# these Code nodes never throw: a failed read is passed on as `error`, and committeeReads() throws it where it is caught
+# (the funnel report keeps every other section; the committee job stops before writing)
+OPEN_DEAL_IDS_JS = """
+const r = $('Find open deals').first().json;
+if (r.statusCode !== 200) return [{ json: { error: `Find open deals: HubSpot answered ${r.statusCode}`, deals: [], ids: [], total: 0, truncated: false } }];
+const b = r.body || {};
+const deals = (b.results || []).map((d) => ({ id: String(d.id), properties: d.properties || {} }));
+return [{ json: { deals, ids: deals.map((d) => d.id), total: Number(b.total || 0), truncated: Number(b.total || 0) > deals.length } }];
+"""
+
+COMMITTEE_COMPANY_IDS_JS = """
+const r = $('Companies of deals').first().json;
+if (r.statusCode !== 200 && r.statusCode !== 207) return [{ json: { error: `Companies of deals: HubSpot answered ${r.statusCode}`, company_ids: [] } }];
+const company_ids = [...new Set(((r.body || {}).results || []).flatMap((x) => (x.to || []).map((t) => String(t.toObjectId))))].slice(0, 100);
+return [{ json: { company_ids } }];
+"""
+
+# only contacts of demo companies (and of deals that have a demo company) are read: a real company's people are never asked for
+COMMITTEE_CONTACT_READS_JS = """
+try {
+const ok = (node) => {
+  const r = $(node).first().json;
+  if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`${node}: HubSpot answered ${r.statusCode}`);
+  return r.body || {};
+};
+const pairs = (node) => (ok(node).results || []).map((r) => [String(r.from?.id), (r.to || []).map((t) => String(t.toObjectId))]);
+const ids = $('Committee company ids').first().json.company_ids;
+const demo = new Set(ids.length ? (ok('Read deal companies').results || []).filter((c) => isDemoDomain(cprop(c, 'domain'))).map((c) => String(c.id)) : []);
+const wanted = new Set();
+if (ids.length) for (const [co, cs] of pairs('Contacts of companies')) if (demo.has(co)) cs.forEach((x) => wanted.add(x));
+const dealCos = Object.fromEntries(pairs('Companies of deals'));
+for (const [deal, cs] of pairs('Contacts of deals')) if ((dealCos[deal] || []).some((co) => demo.has(co))) cs.forEach((x) => wanted.add(x));
+const all = [...wanted];
+const chunks = Array.from({ length: Math.ceil(all.length / 100) }, (_, i) => all.slice(i * 100, i * 100 + 100));
+return (chunks.length ? chunks : [[]]).map((part) => ({ json: { with_tasks: __TASKS__, body: { properties: __PROPS__, inputs: part.map((id) => ({ id })) } } }));
+} catch (e) {
+  return [{ json: { with_tasks: __TASKS__, error: String(e.message), body: { properties: [], inputs: [] } } }];
+}
+"""
+
+COMMITTEE_SETTINGS_JS = """
+const body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};
+return [{ json: committeeSettings(body, Date.now()) }];
+"""
+
+ROLE_BATCHES_JS = """
+return $('Plan').first().json.role_batches.map((inputs) => ({ json: { inputs } }));
+"""
+
+COMMITTEE_SUMMARY_JS = """
+const p = $('Plan').first().json;
+const ran = (n) => $(n).isExecuted;
+return [{ json: { ...p, wrote: {
+  tasks_created: ran('Create tasks') ? ($('Create tasks').first().json.results || []).map((t) => String(t.id)) : [],
+  roles_updated: ran('Update roles') ? p.role_updates.map((u) => u.id) : [],
+} } }];
+"""
+
+
+def committee_read_nodes(x: int, y: int, with_tasks: bool) -> tuple[list[tuple[dict, list[int]]], list, str, str]:
+    """The read chain from open deals to their committees. Returns (nodes, edges, first node, last node)."""
+    contact_reads = committee_code() + COMMITTEE_CONTACT_READS_JS.replace(
+        "__TASKS__", "true" if with_tasks else "false"
+    ).replace("__PROPS__", json.dumps(COMMITTEE_CONTACT_PROPS))
+    step = 220
+    nodes = [
+        (hubspot("Find open deals", "POST", f"{API}/crm/v3/objects/deals/search", OPEN_DEALS_SEARCH, never_error=True), [x, y]),
+        (code("Open deal ids", OPEN_DEAL_IDS_JS), [x + step, y]),
+        (if_true("Any open deals?", "={{ $json.ids.length > 0 }}"), [x + 2 * step, y]),
+        (
+            hubspot("Companies of deals", "POST", f"{API}/crm/v4/associations/deals/companies/batch/read",
+                    j(f"{{ inputs: {DEAL_INPUTS} }}"), never_error=True),
+            [x + 3 * step, y - 100],
+        ),
+        (
+            hubspot("Contacts of deals", "POST", f"{API}/crm/v4/associations/deals/contacts/batch/read",
+                    j(f"{{ inputs: {DEAL_INPUTS} }}"), never_error=True),
+            [x + 4 * step, y - 100],
+        ),
+        (code("Committee company ids", COMMITTEE_COMPANY_IDS_JS), [x + 5 * step, y - 100]),
+        (
+            hubspot("Read deal companies", "POST", f"{API}/crm/v3/objects/companies/batch/read",
+                    j(f'{{ properties: ["domain", "name", "account_queue", "numberofemployees"], inputs: {COMPANY_INPUTS} }}'),
+                    never_error=True),
+            [x + 6 * step, y - 100],
+        ),
+        (
+            hubspot("Contacts of companies", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/read",
+                    j(f"{{ inputs: {COMPANY_INPUTS} }}"), never_error=True),
+            [x + 7 * step, y - 100],
+        ),
+        (code("Committee contact reads", contact_reads), [x + 8 * step, y - 100]),
+        (
+            hubspot("Read committee contacts", "POST", f"{API}/crm/v3/objects/contacts/batch/read", j("$json.body"),
+                    never_error=True, pace_ms=150),
+            [x + 9 * step, y - 100],
+        ),
+    ]
+    chain = [n["name"] for n, _ in nodes]
+    edges = [(a, 0, b) for a, b in zip(chain[2:], chain[3:])] + [(chain[0], 0, chain[1]), (chain[1], 0, chain[2])]
+    last = chain[-1]
+    if with_tasks:
+        nodes += [
+            (
+                hubspot("Tasks of deals", "POST", f"{API}/crm/v4/associations/deals/tasks/batch/read",
+                        j(f"{{ inputs: {DEAL_INPUTS} }}"), never_error=True),
+                [x + 10 * step, y - 100],
+            ),
+            (
+                hubspot("Read deal tasks", "POST", f"{API}/crm/v3/objects/tasks/batch/read",
+                        j(
+                            '{ properties: ["hs_task_subject", "hs_task_status", "hs_task_body"], inputs: [...new Set(((($("Tasks of deals").first().json.body || {}).results) || [])'
+                            ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].slice(0, 100).map(id => ({ id })) }"
+                        ),
+                        never_error=True),
+                [x + 11 * step, y - 100],
+            ),
+        ]
+        edges += [(last, 0, "Tasks of deals"), ("Tasks of deals", 0, "Read deal tasks")]
+        last = "Read deal tasks"
+    return nodes, edges, "Find open deals", last
+
+
+def committee_nodes() -> tuple[list[dict], list]:
+    plan = '$("Plan").first().json'
+    reads, read_edges, first, last = committee_read_nodes(660, 300, with_tasks=True)
+    nodes = [
+        (
+            {
+                "name": "Every night",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "parameters": {"rule": {"interval": [{"field": "days", "daysInterval": 1, "triggerAtHour": 3}]}},
+            },
+            [0, 100],
+        ),
+        (
+            {
+                "name": "Test run",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {"httpMethod": "POST", "path": "inbound-committee-test", "responseMode": "lastNode", "options": {}},
+            },
+            [0, 300],
+        ),
+        (code("Run settings", committee_code() + COMMITTEE_SETTINGS_JS), [220, 200]),
+        *reads,
+        (code("Plan", committee_code("committee_reads_glue.js", "committee_glue.js")), [3300, 300]),
+        # tasks first, roles last: a run that dies after the tasks is finished by the next one (the marker stops a second task)
+        (if_true("New tasks?", f"={{{{ {plan}.write && {plan}.new_tasks.length > 0 }}}}"), [3520, 300]),
+        (
+            hubspot(
+                "Create tasks",
+                "POST",
+                f"{API}/crm/v3/objects/tasks/batch/create",
+                j(
+                    f"{{ inputs: {plan}.new_tasks.map(t => ({{ properties: t.properties, associations: ["
+                    '{ to: { id: t.deal_id }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 216 }] },'
+                    ' ...(t.contact_id ? [{ to: { id: t.contact_id }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 204 }] }] : [])] })) }'
+                ),
+            ),
+            [3740, 200],
+        ),
+        (if_true("Role updates?", f"={{{{ {plan}.write && {plan}.role_updates.length > 0 }}}}"), [3960, 300]),
+        (code("Role batches", ROLE_BATCHES_JS), [4180, 200]),
+        (
+            hubspot("Update roles", "POST", f"{API}/crm/v3/objects/contacts/batch/update", j("{ inputs: $json.inputs }")),
+            [4400, 200],
+        ),
+        (code("Summary", COMMITTEE_SUMMARY_JS), [4620, 300]),
+    ]
+    edges = [
+        ("Every night", 0, "Run settings"),
+        ("Test run", 0, "Run settings"),
+        ("Run settings", 0, first),
+        *read_edges,
+        ("Any open deals?", 1, "Plan"),
+        (last, 0, "Plan"),
+        ("Plan", 0, "New tasks?"),
+        ("New tasks?", 0, "Create tasks"),
+        ("New tasks?", 1, "Role updates?"),
+        ("Create tasks", 0, "Role updates?"),
+        ("Role updates?", 0, "Role batches"),
+        ("Role updates?", 1, "Summary"),
+        ("Role batches", 0, "Update roles"),
+        ("Update roles", 0, "Summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# the rep's buying-role override: a branch of the rep decision webhook, on the false side of "Hand-off outcome?".
+# POST /webhook/inbound-rep-decision { email | contact_id, buying_role, dry_run }: a body with buying_role takes it.
+ROLE_CONTACT_PROPS = ["email", "firstname", "lastname", "jobtitle", "hs_buying_role", "buying_role_source", "buying_role_reason"]
+CHECK_ROLE_JS = """
+return [{ json: validateRoleOverride($('Rep decision').first().json.body || {}) }];
+"""
+DROLE = '$("Decide role").first().json'
+
+
+def role_nodes() -> tuple[list[tuple[dict, list[int]]], list]:
+    contact_url = (
+        f"={{{{ '{API}/crm/v3/objects/contacts/' + encodeURIComponent($json.contact_id || $json.email)"
+        " + '?' + ($json.contact_id ? '' : 'idProperty=email&')"
+        f" + 'properties={','.join(ROLE_CONTACT_PROPS)}' }}}}"
+    )
+    y = 1300
+    nodes = [
+        (
+            if_true(
+                "Buying role?",
+                "={{ Boolean($('Rep decision').first().json.body && typeof $('Rep decision').first().json.body === 'object'"
+                " && 'buying_role' in $('Rep decision').first().json.body) }}",
+            ),
+            [300, 1000],
+        ),
+        (code("Check role", committee_code() + CHECK_ROLE_JS), [440, y]),
+        (if_true("Role valid?", "={{ $json.ok }}"), [660, y]),
+        (respond("Respond 400 role", j("{ status: 400, errors: $json.errors }"), 400), [880, y + 200]),
+        (hubspot("Read role contact", "GET", contact_url, never_error=True), [880, y]),
+        (code("Decide role", committee_code("committee_role_glue.js")), [1100, y]),
+        (if_true("Write role?", "={{ $json.write }}"), [1320, y]),
+        (respond("Respond role", j("$json"), "={{ $json.status }}"), [1540, y + 200]),
+        (
+            hubspot(
+                "Update role contact",
+                "PATCH",
+                f"={API}/crm/v3/objects/contacts/{{{{ {DROLE}.contact_id }}}}",
+                j(f"{{ properties: {DROLE}.properties }}"),
+            ),
+            [1540, y],
+        ),
+        (respond("Respond role recorded", j(f"{{ ...{DROLE}, written: true }}")), [1760, y]),
+    ]
+    edges = [
+        ("Buying role?", 0, "Check role"),
+        ("Buying role?", 1, "Check decision"),
+        ("Check role", 0, "Role valid?"),
+        ("Role valid?", 0, "Read role contact"),
+        ("Role valid?", 1, "Respond 400 role"),
+        ("Read role contact", 0, "Decide role"),
+        ("Decide role", 0, "Write role?"),
+        ("Write role?", 0, "Update role contact"),
+        ("Write role?", 1, "Respond role"),
+        ("Update role contact", 0, "Respond role recorded"),
+    ]
+    return nodes, edges
 
 
 # ---------- outbound reply hand-off ----------
@@ -2979,6 +3273,10 @@ def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
         assert back["active"] is False, (
             "funnel report workflow is active: its weekly schedule would run"
         )
+    if kind == "COMMITTEE_ID":  # and for the nightly buying-committee schedule
+        assert back["active"] is False, (
+            "buying committee workflow is active: its nightly schedule would run"
+        )
     if kind == "HYGIENE_ID":  # same for the nightly hygiene schedule
         assert back["active"] is False, (
             "data hygiene workflow is active: its nightly schedule would run"
@@ -3051,6 +3349,12 @@ WORKFLOWS = [
         "Inbound CRM: outbound reply hand-off",
         "handoff_nodes",
         "handoff-workflow.json",
+    ),
+    (
+        "COMMITTEE_ID",
+        "Inbound CRM: buying committee",
+        "committee_nodes",
+        "committee-workflow.json",
     ),
 ]
 

@@ -9,8 +9,8 @@ const path = require("node:path");
 const PLACEHOLDER = { hubspotAppToken: { id: "HUBSPOT_CREDENTIAL_ID", name: "HubSpot service key" } };
 const files = fs.readdirSync(__dirname).filter((f) => f.endsWith("workflow.json")).sort();
 
-test("8 exported workflows: placeholder credential only, no node ids, no webhook ids, known node types only", () => {
-  assert.equal(files.length, 8, files.join(", "));
+test("9 exported workflows: placeholder credential only, no node ids, no webhook ids, known node types only", () => {
+  assert.equal(files.length, 9, files.join(", "));
   // every type the 7 older exports use (checked 1 Dec), and nothing else: no LLM, mail, calendar or other-service node
   const TYPES = ["webhook", "manualTrigger", "scheduleTrigger", "code", "if", "switch", "httpRequest", "respondToWebhook"].map((t) => "n8n-nodes-base." + t);
   for (const f of files) {

@@ -327,3 +327,156 @@ test("committee-titles.csv: 40 titles, rule_guess = today's rule, role_by_hand l
     { id: "c", title: "asdf", role_by_hand: "none" }, { id: "d", title: "CEO", role_by_hand: "kingmaker" }, { id: "e", title: "CFO", role_by_hand: "" }]);
   assert.deepEqual([t.labelled, t.bad, t.agree, t.misses.map((m) => m.id)], [4, ["d"], 2, ["b"]]);
 });
+
+// ---- the workflows: the code n8n runs is this folder's, and every write is behind its gate ----
+const pureOf = (f) => fs.readFileSync(path.join(__dirname, f), "utf8").replace(/\r\n/g, "\n").split("\nif (typeof module")[0];
+const glueOf = (f) => fs.readFileSync(path.join(__dirname, f), "utf8").replace(/\r\n/g, "\n");
+const committeeCode = (...glues) => [pureOf("hygiene.js"), pureOf("committee.js"), ...glues.map(glueOf)].join("\n");
+const reach = (w, from) => {
+  const seen = new Set();
+  const walk = (n) => { if (seen.has(n)) return; seen.add(n); for (const o of w.connections[n]?.main || []) for (const x of o || []) walk(x.node); };
+  walk(from);
+  return seen;
+};
+const WRITE = /batch\/(create|update|archive|associate)|\/associations\/.*\/default/;
+const isWrite = (n) => n.type === "n8n-nodes-base.httpRequest" && (n.parameters.method !== "POST" && n.parameters.method !== "GET" || WRITE.test(n.parameters.url) || (n.parameters.method === "POST" && /\/objects\/[a-z]+$/.test(n.parameters.url)));
+
+test("the committee workflow: this folder's code, nightly schedule plus a test webhook, HubSpot only, writes only behind write gates", () => {
+  const w = wf("committee-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextOf(w);
+  assert.equal(by.Plan.parameters.jsCode, committeeCode("committee_reads_glue.js", "committee_glue.js"), "run python3 deploy.py --export");
+  assert.ok(by["Run settings"].parameters.jsCode.startsWith(committeeCode()));
+  assert.deepEqual(by["Every night"].parameters.rule.interval[0], { field: "days", daysInterval: 1, triggerAtHour: 3 });
+  assert.equal(by["Test run"].parameters.path, "inbound-committee-test");
+  for (const n of w.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest")) assert.match(n.parameters.url, /^=?(\{\{ ')?https:\/\/api\.hubapi\.com\//, n.name);
+  const writers = w.nodes.filter(isWrite).map((n) => n.name).sort();
+  assert.deepEqual(writers, ["Create tasks", "Update roles"]);
+  assert.deepEqual(next("New tasks?"), ["Create tasks"]);
+  assert.deepEqual(next("Role updates?"), ["Role batches"]);
+  for (const gate of ["New tasks?", "Role updates?"]) assert.match(JSON.stringify(by[gate].parameters), /\$\(\\"Plan\\"\)\.first\(\)\.json\.write &&/, gate);
+  // nothing between the trigger and Plan writes; tasks are created before roles (the marker makes a resumed run safe)
+  const beforePlan = [...reach(w, "Run settings")].filter((n) => !reach(w, "Plan").has(n) || n === "Plan");
+  assert.equal(beforePlan.some((n) => isWrite(by[n])), false);
+  assert.ok(reach(w, "Create tasks").has("Update roles"));
+  assert.match(by["Create tasks"].parameters.jsonBody, /associationTypeId: 216/);
+  assert.match(by["Create tasks"].parameters.jsonBody, /associationTypeId: 204/);
+  assert.match(by["Committee contact reads"].parameters.jsCode, /isDemoDomain/, "only demo companies' contacts are read");
+});
+
+test("the rep decision workflow's buying-role branch: this folder's code; a 400, 404, 409 or no-change answer reaches no write", () => {
+  const w = wf("decision-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextOf(w);
+  assert.deepEqual(next("Buying role?", 0), ["Check role"]);
+  assert.equal(by["Decide role"].parameters.jsCode, committeeCode("committee_role_glue.js"));
+  assert.ok(by["Check role"].parameters.jsCode.startsWith(committeeCode()));
+  for (const n of [...reach(w, next("Role valid?", 1)[0]), ...reach(w, next("Write role?", 1)[0])]) assert.equal(isWrite(by[n]), false, n);
+  assert.match(JSON.stringify(by["Write role?"].parameters), /\$json\.write/);
+  assert.deepEqual(next("Update role contact"), ["Respond role recorded"]);
+  assert.equal(by["Read role contact"].parameters.method, "GET");
+  assert.match(JSON.stringify(by["Buying role?"].parameters), /'buying_role' in/);
+});
+
+test("the funnel report's committee section: after the outbound section, this folder's code, reads only", () => {
+  const w = wf("funnel-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextOf(w);
+  assert.deepEqual(next("Outbound section"), ["Find open deals"]);
+  assert.equal(by["Committee section"].parameters.jsCode, committeeCode("committee_reads_glue.js", "committee_report_glue.js"));
+  for (const n of reach(w, "Find open deals")) assert.equal(isWrite(by[n]), false, n);
+  assert.equal(by["Tasks of deals"], undefined, "the report does not read tasks");
+  assert.deepEqual(next("Read committee contacts"), ["Committee section"]);
+  assert.deepEqual(next("Any open deals?", 1), ["Committee section"]);
+});
+
+// ---- the glue, run as n8n runs it: the exported Code nodes against a fake $() holding HubSpot-shaped answers ----
+function fakeN8n(outputs) {
+  return (name) => ({
+    isExecuted: name in outputs,
+    first: () => { if (!(name in outputs)) throw new Error(`node ${name} did not run`); return { json: [].concat(outputs[name])[0] }; },
+    all: () => [].concat(outputs[name] || []).map((json) => ({ json })),
+  });
+}
+const runNode = (code, outputs) => new Function("$", code)(fakeN8n(outputs)).map((i) => i.json);
+const assocBody = (m) => ({ statusCode: 200, body: { results: Object.entries(m).filter(([, to]) => to.length).map(([from, to]) => ({ from: { id: from }, to: to.map((t) => ({ toObjectId: Number(t) })) })) } });
+// the read chain's answers for a world, node by node, running the chain's own Code nodes in order
+function chainOutputs(w, flow, settings) {
+  const by = Object.fromEntries(flow.nodes.map((n) => [n.name, n]));
+  const o = { "Run settings": settings };
+  o["Find open deals"] = { statusCode: 200, body: { total: w.deals.length, results: w.deals } };
+  o["Open deal ids"] = runNode(by["Open deal ids"].parameters.jsCode, o)[0];
+  o["Companies of deals"] = assocBody(w.dealCompanies);
+  o["Contacts of deals"] = assocBody(w.dealContacts);
+  o["Committee company ids"] = runNode(by["Committee company ids"].parameters.jsCode, o)[0];
+  const asked = new Set(o["Committee company ids"].company_ids);
+  o["Read deal companies"] = { statusCode: 200, body: { results: w.companies.filter((c) => asked.has(c.id)) } };
+  o["Contacts of companies"] = assocBody(Object.fromEntries(Object.entries(w.companyContacts).filter(([k]) => asked.has(k))));
+  const reads = runNode(by["Committee contact reads"].parameters.jsCode, o);
+  o["Committee contact reads"] = reads;
+  o["Read committee contacts"] = reads.map((r) => ({ statusCode: 200, body: { results: w.contacts.filter((c) => r.body.inputs.some((i) => i.id === c.id)) } }));
+  if (by["Tasks of deals"]) {
+    o["Tasks of deals"] = assocBody(w.dealTasks);
+    o["Read deal tasks"] = { statusCode: 200, body: { results: w.tasks } };
+  }
+  return { o, by, contactsRead: reads.flatMap((r) => r.body.inputs.map((i) => i.id)) };
+}
+
+test("glue: the committee workflow's Plan node plans the seeded world exactly as planCommittee does, and never reads a real company's people", () => {
+  const w = world();
+  const { o, by, contactsRead } = chainOutputs(w, wf("committee-workflow.json"), committeeSettings({}, NOW));
+  assert.ok(!contactsRead.includes("901"), "the real company's contact is never asked for");
+  const out = runNode(by.Plan.parameters.jsCode, o)[0];
+  const direct = planCommittee(w);
+  assert.deepEqual([out.counts, out.new_tasks, out.role_updates], [direct.counts, direct.new_tasks, direct.role_updates]);
+  assert.deepEqual(out.role_batches, [direct.role_updates]);
+  assert.equal(out.write, true);
+  assert.equal(JSON.stringify(out.stored).includes("realmail-planted"), false, "a non-demo contact is stored as an id only");
+  assert.ok(out.stored.contacts.some((c) => c.id === "106" && c.demo === false && !("email" in c)));
+  // a read that fails stops the plan
+  assert.throws(() => runNode(by.Plan.parameters.jsCode, { ...o, "Contacts of deals": { statusCode: 500, body: {} } }), /Contacts of deals: HubSpot answered 500/);
+  const failed = { ...o, "Find open deals": { statusCode: 429, body: {} } };
+  failed["Open deal ids"] = runNode(by["Open deal ids"].parameters.jsCode, failed)[0];
+  assert.throws(() => runNode(by.Plan.parameters.jsCode, failed), /Find open deals: HubSpot answered 429/);
+});
+
+test("glue: no open deals plans nothing; a dry run plans but write is false", () => {
+  const flow = wf("committee-workflow.json");
+  const w = { ...world(), deals: [] };
+  const { o, by } = chainOutputs(w, flow, committeeSettings({ dry_run: true }, NOW));
+  const only = { "Run settings": o["Run settings"], "Find open deals": o["Find open deals"], "Open deal ids": o["Open deal ids"] };
+  const out = runNode(by.Plan.parameters.jsCode, only)[0];
+  assert.deepEqual([out.counts.open_deals, out.counts.changes, out.write], [0, 0, false]);
+});
+
+test("glue: the funnel report's committee section counts what is stored, and a failed read costs only this section", () => {
+  const flow = wf("funnel-workflow.json");
+  const w = world();
+  apply(w, planCommittee(w));
+  const { o, by } = chainOutputs(w, flow, {});
+  o["Outbound section"] = { markdown: "# Funnel", outbound: { x: 1 } };
+  const out = runNode(by["Committee section"].parameters.jsCode, o)[0];
+  const r = committeeReport(w);
+  assert.deepEqual({ ...out.committee, search_total: undefined, truncated: undefined }, { ...r, search_total: undefined, truncated: undefined });
+  assert.equal(out.outbound.x, 1, "earlier sections passed on unchanged");
+  assert.match(out.markdown, /^# Funnel\n\n## Buying committee/);
+  const bad = runNode(by["Committee section"].parameters.jsCode, { ...o, "Read committee contacts": [{ statusCode: 502, body: {} }] })[0];
+  assert.deepEqual([bad.committee, bad.committee_error, bad.markdown], [null, "Read committee contacts: HubSpot answered 502", "# Funnel"]);
+});
+
+test("glue: the role branch answers 404, 409, 200 changed, and a resend 200 unchanged", () => {
+  const flow = wf("decision-workflow.json");
+  const by = Object.fromEntries(flow.nodes.map((n) => [n.name, n]));
+  const decide = (body, read) => {
+    const check = runNode(by["Check role"].parameters.jsCode, { "Rep decision": { body } })[0];
+    return runNode(by["Decide role"].parameters.jsCode, { "Check role": check, "Read role contact": read })[0];
+  };
+  const body = { email: "theo@brindlecove.committee.example.com", buying_role: "decision maker" };
+  assert.equal(decide(body, { statusCode: 404, body: {} }).status, 404);
+  assert.equal(decide(body, { statusCode: 200, body: { id: 7, properties: { email: "x@real-planted.com" } } }).status, 409);
+  const first = decide(body, { statusCode: 200, body: { id: 7, properties: { email: body.email, hs_buying_role: "INFLUENCER", buying_role_source: "title_rule" } } });
+  assert.deepEqual([first.status, first.write, first.properties.hs_buying_role, first.buying_role], [200, true, "DECISION_MAKER", ["DECISION_MAKER"]]);
+  const again = decide(body, { statusCode: 200, body: { id: 7, properties: { email: body.email, ...first.properties } } });
+  assert.deepEqual([again.status, again.changed, again.write], [200, false, false]);
+  assert.throws(() => decide(body, { statusCode: 500, body: {} }), /Read role contact: HubSpot answered 500/);
+});
