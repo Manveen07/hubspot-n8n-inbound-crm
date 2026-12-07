@@ -404,3 +404,78 @@ test("a requested seat held only by an unverified person takes a valid person on
   assert.deepEqual(q.creates.map((c) => c.email), [`tam@${D("birch")}`]);
   assert.deepEqual(q.company_updates, [{ id: "22", properties: { coverage_requested: "" } }]);
 });
+
+// ---- the rep decision webhook's two new branches (Task 5) ----
+const { validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride, decisionKind } = require("./coverage.js");
+
+test("one change per call: every body has exactly one kind; feature 10's bodies classify as before", () => {
+  assert.equal(decisionKind({ email: "a@x.example.com", decision: "accept" }), "decision");
+  assert.equal(decisionKind({ email: "a@x.example.com", decision: "reject", reason: "no_budget" }), "decision");
+  assert.equal(decisionKind({ email: "a@x.example.com", handoff_id: "h1", outcome: "worked" }), "decision", "a hand-off outcome takes the decision path, as before");
+  assert.equal(decisionKind({}), "decision", "an empty body: the decision path answers 400 as before");
+  assert.equal(decisionKind(null), "decision");
+  assert.equal(decisionKind({ email: "a@x.example.com", buying_role: "CHAMPION" }), "buying_role");
+  assert.equal(decisionKind({ email: "a@x.example.com", seat: "economic_buyer" }), "seat");
+  assert.equal(decisionKind({ company_domain: D("alder"), seat: "economic_buyer", action: "fill_request" }), "fill_request");
+  assert.equal(decisionKind({ company_domain: D("alder"), seat: "economic_buyer", action: "fill" }), "fill_request", "a wrong action is the fill branch's 400");
+  for (const b of [
+    { email: "a@x.example.com", decision: "accept", buying_role: "CHAMPION" },
+    { email: "a@x.example.com", buying_role: "CHAMPION", seat: "economic_buyer" },
+    { email: "a@x.example.com", outcome: "worked", handoff_id: "h1", seat: "auto" },
+    { company_domain: D("alder"), seat: "economic_buyer", action: "fill_request", buying_role: "CHAMPION" },
+  ]) assert.match(decisionKind(b).error, /^one change per call: this body carries .+ and .+/, JSON.stringify(b));
+});
+
+test("fill request: 400 unknown seat or no company, 404, 409 not demo or not a target account, 200 unchanged when already requested or filled", () => {
+  const seats = "seat must be one of economic_buyer, operational_owner, compliance_owner";
+  assert.deepEqual(validateFillRequest({ action: "fill_request" }).errors, ["company_domain or company_id required", seats]);
+  assert.deepEqual(validateFillRequest({ action: "fill_request", company_id: "22", seat: "kingmaker" }).errors, [seats]);
+  assert.deepEqual(validateFillRequest({ action: "fill_request", company_id: "22", seat: ["economic_buyer", "compliance_owner"] }).errors, [seats]);
+  assert.deepEqual(validateFillRequest({ action: "fill", company_id: "22", seat: "economic_buyer" }).errors, ['action must be "fill_request"']);
+  const v = validateFillRequest({ action: "fill_request", company_domain: ` WWW.${D("Dogwood")} `, seat: "Economic_Buyer" });
+  assert.deepEqual([v.ok, v.company_domain, v.company_id, v.seat], [true, D("dogwood"), "", "economic_buyer"]);
+  const w = coverageWorld();
+  const company = (id) => w.companies.find((c) => c.id === id);
+  const people = (id) => w.companyContacts[id].map((x) => w.contacts.find((c) => c.id === x));
+  assert.equal(planFillRequest(v, null, [], NOW).status, 404);
+  const real = planFillRequest(v, company("26"), people("26"), NOW);
+  assert.deepEqual([real.status, real.write], [409, false]);
+  assert.equal(JSON.stringify(real).includes("planted"), false, "nothing of the real record is shown");
+  assert.deepEqual([planFillRequest(v, company("25"), people("25"), NOW).status, planFillRequest(v, company("25"), people("25"), NOW).message], [409, "not a target account: nothing written"]);
+  const first = planFillRequest(v, company("24"), people("24"), NOW);
+  assert.deepEqual([first.status, first.changed, first.write, first.company_id, first.properties], [200, true, true, "24", { coverage_requested: "economic_buyer" }]);
+  assert.equal(planFillRequest({ ...v, dry_run: true }, company("24"), people("24"), NOW).write, false);
+  const again = planFillRequest(v, { ...company("24"), properties: { ...company("24").properties, ...first.properties } }, people("24"), NOW);
+  assert.deepEqual([again.status, again.changed, again.write, again.message], [200, false, false, "already requested: nothing written"]);
+  const comp = planFillRequest({ ...v, seat: "compliance_owner" }, company("24"), people("24"), NOW);
+  assert.deepEqual([comp.status, comp.changed, comp.message], [200, false, "already filled: nothing written"]);
+  const two = planFillRequest({ ...v, seat: "operational_owner" }, { ...company("24"), properties: { ...company("24").properties, coverage_requested: "economic_buyer" } }, people("24"), NOW);
+  assert.deepEqual(two.properties, { coverage_requested: "economic_buyer;operational_owner" });
+});
+
+test("seat override: 400 for a bad body, 404, 409, source rep, a resend changes nothing, auto hands the seat back to the job's rule", () => {
+  const all = "seat must be one or more of economic_buyer, operational_owner, compliance_owner, or auto";
+  assert.deepEqual(validateSeatOverride({}).errors, ["email or contact_id required", all]);
+  assert.deepEqual(validateSeatOverride({ email: "a@x.example.com", seat: "kingmaker" }).errors, [all]);
+  assert.deepEqual(validateSeatOverride({ email: "a@x.example.com", seat: [] }).errors, [all]);
+  assert.deepEqual(validateSeatOverride({ email: "a@x.example.com", seat: ["auto", "economic_buyer"] }).errors, ["auto cannot be mixed with seats"]);
+  const v = validateSeatOverride({ email: " A@X.example.com ", seat: ["Compliance_Owner", "economic_buyer"] });
+  assert.deepEqual([v.ok, v.email, v.seats, v.auto], [true, "a@x.example.com", ["compliance_owner", "economic_buyer"], false]);
+  assert.equal(validateSeatOverride({ contact_id: "12", seat: "economic_buyer;operational_owner" }).seats.length, 2);
+  assert.equal(planSeatOverride(v, null, NOW).status, 404);
+  const real = planSeatOverride(v, ct("9", "x@realco-planted.com", "CFO", { committee_seat: "economic_buyer" }), NOW);
+  assert.deepEqual([real.status, real.write, JSON.stringify(real).includes("economic")], [409, false, false]);
+  const contact = ct("5", "a@x.example.com", "VP of Sales", { committee_seat: "operational_owner", committee_seat_source: "title_rule" });
+  const first = planSeatOverride(v, contact, NOW);
+  assert.deepEqual([first.status, first.changed, first.write, first.properties], [200, true, true, { committee_seat: "compliance_owner;economic_buyer", committee_seat_source: "rep" }]);
+  const set = { ...contact, properties: { ...contact.properties, ...first.properties } };
+  assert.deepEqual(seatsOf(set, co(500)).seats, ["compliance_owner", "economic_buyer"], "the job now reads the rep's seats");
+  assert.equal(planSeatOverride(v, set, NOW + 1000).changed, false);
+  assert.equal(planSeatOverride({ ...v, dry_run: true }, contact, NOW).write, false);
+  const auto = validateSeatOverride({ email: "a@x.example.com", seat: "AUTO" });
+  const back = planSeatOverride(auto, set, NOW);
+  assert.deepEqual([back.changed, back.properties], [true, { committee_seat: "", committee_seat_source: "" }]);
+  const after = { ...set, properties: { ...set.properties, ...back.properties } };
+  assert.deepEqual(seatsOf(after, co(500)).seats, ["operational_owner"], "after auto the job's rule decides again");
+  assert.equal(planSeatOverride(auto, contact, NOW).changed, false, "auto on a seat the job set: nothing to hand back");
+});

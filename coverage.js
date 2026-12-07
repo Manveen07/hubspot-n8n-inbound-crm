@@ -457,8 +457,93 @@ function coverageSettings(body = {}, now = Date.now()) {
   return { write: body.dry_run !== true, now: at, now_iso: new Date(at).toISOString() };
 }
 
+// ---- the rep decision webhook: which kind of change a body asks for (one per call) ----
+/** @returns {"decision"|"buying_role"|"seat"|"fill_request"|{ error: string }} */
+function decisionKind(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "decision";
+  const kinds = [];
+  if (["decision", "handoff_id", "outcome"].some((k) => k in body)) kinds.push("decision"); // a decision or a hand-off outcome
+  if ("buying_role" in body) kinds.push("buying_role");
+  if ("action" in body) kinds.push("fill_request"); // its seat is part of the request
+  else if ("seat" in body) kinds.push("seat");
+  if (kinds.length > 1) return { error: `one change per call: this body carries ${kinds.join(" and ")}` };
+  return kinds[0] || "decision";
+}
+
+const CV_SEAT_IDS = () => SEATS.map((s) => s.id);
+
+// ---- an AE asks for a seat to be filled: { company_domain | company_id, seat, action: "fill_request" } ----
+function validateFillRequest(body = {}) {
+  const b = body && typeof body === "object" ? body : {};
+  const errors = [];
+  if (cvStr(b.action) !== "fill_request") errors.push('action must be "fill_request"');
+  const company_domain = cvStr(b.company_domain).toLowerCase().replace(/^www\./, "");
+  const company_id = /^\d+$/.test(cvStr(b.company_id)) ? cvStr(b.company_id) : "";
+  if (!company_domain && !company_id) errors.push("company_domain or company_id required");
+  const list = Array.isArray(b.seat) ? cvList(b.seat) : [cvStr(b.seat).toLowerCase()].filter(Boolean);
+  if (list.length !== 1 || !CV_SEAT_IDS().includes(list[0])) errors.push(`seat must be one of ${CV_SEAT_IDS().join(", ")}`);
+  return { ok: errors.length === 0, errors, company_domain, company_id, seat: list.length === 1 ? list[0] : "", dry_run: b.dry_run === true };
+}
+
+// company: the GET read (null = 404); contacts: its contacts, to see whether the seat is already filled
+function planFillRequest(v, company, contacts = [], now = Date.now()) {
+  const no = (status, message) => ({ status, changed: false, write: false, properties: {}, message });
+  if (!company) return no(404, "no company with that domain or id");
+  if (!CVC.isDemoDomain(cvProp(company, "domain"))) return no(409, "not a demo record: nothing written");
+  if (cvProp(company, COVERAGE.targetField).toLowerCase() !== "true") return no(409, "not a target account: nothing written");
+  const requested = cvList(cvProp(company, "coverage_requested"));
+  const base = { status: 200, company_id: String(company.id), seat: v.seat };
+  if (requested.includes(v.seat)) return { ...base, changed: false, write: false, properties: {}, message: "already requested: nothing written" };
+  if (accountCoverage(company, contacts, now).seats[v.seat]?.status === "filled") return { ...base, changed: false, write: false, properties: {}, message: "already filled: nothing written" };
+  const properties = { coverage_requested: [...requested, v.seat].sort().join(";") };
+  return { ...base, changed: true, write: !v.dry_run, properties, message: v.dry_run ? "dry run: would write" : "requested: the next coverage run fills it first" };
+}
+
+// ---- a rep sets a contact's seats: { email | contact_id, seat: <id or list> | "auto" } ----
+function validateSeatOverride(body = {}) {
+  const b = body && typeof body === "object" ? body : {};
+  const errors = [];
+  const email = cvStr(b.email).toLowerCase();
+  const contact_id = /^\d+$/.test(cvStr(b.contact_id)) ? cvStr(b.contact_id) : "";
+  if (!email && !contact_id) errors.push("email or contact_id required");
+  const list = cvList(b.seat);
+  const allowed = `seat must be one or more of ${CV_SEAT_IDS().join(", ")}, or auto`;
+  let seats = [];
+  let auto = false;
+  if (!list.length) errors.push(allowed);
+  else if (list.includes("auto")) {
+    if (list.length > 1) errors.push("auto cannot be mixed with seats");
+    else auto = true;
+  } else if (list.some((x) => !CV_SEAT_IDS().includes(x))) errors.push(allowed);
+  else seats = list;
+  return { ok: errors.length === 0, errors, email, contact_id, seats, auto, dry_run: b.dry_run === true };
+}
+
+// contact: the GET read (null = 404). Never shows or writes a non-demo record.
+function planSeatOverride(v, contact, now = Date.now()) {
+  if (!contact) return { status: 404, changed: false, write: false, properties: {}, message: "no contact with that email or id" };
+  if (!CVC.isDemoEmail(cvEmail(contact))) return { status: 409, changed: false, write: false, properties: {}, message: "not a demo record: nothing written" };
+  const before = { committee_seat: cvList(cvProp(contact, "committee_seat")).join(";"), committee_seat_source: cvProp(contact, "committee_seat_source") };
+  let properties = null;
+  // auto: a rep's seats go back to the job, whose next run writes its rule's seats; a seat the job set has nothing to hand back
+  if (v.auto) properties = before.committee_seat_source === "rep" ? { committee_seat: "", committee_seat_source: "" } : null;
+  else if (before.committee_seat_source !== "rep" || before.committee_seat !== v.seats.join(";")) properties = { committee_seat: v.seats.join(";"), committee_seat_source: "rep" };
+  const changed = properties !== null;
+  return {
+    status: 200,
+    changed,
+    write: changed && !v.dry_run,
+    contact_id: String(contact.id),
+    email: cvEmail(contact),
+    before,
+    properties: properties || {},
+    message: changed ? (v.dry_run ? "dry run: would write" : v.auto ? `seat handed back to the coverage job ${new Date(now).toISOString()}` : "seat set") : "already set: nothing written",
+  };
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
     newContactProps, planCoverage, coverageSummary, coverageSettings,
+    decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
   };
