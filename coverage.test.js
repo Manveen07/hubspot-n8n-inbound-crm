@@ -172,7 +172,7 @@ const LATER = NOW + 91 * DAY;
 
 function coverageWorld() {
   const company = (id, slug, staff, extra = {}) => ({ id, properties: { domain: slug.includes(".") ? slug : D(slug), name: slug, numberofemployees: String(staff), abm_target: "true", ...extra } });
-  const fresh = { email_status: "valid", email_checked_at: ago(5) };
+  const fresh = { email_status: "valid", email_checked_at: ago(20) }; // checked, but not inside the report's 7 days
   return {
     companies: [
       company("21", "alder", 60, { account_queue: "enterprise_ae" }),
@@ -204,7 +204,7 @@ let nextId = 9000;
 function applyCoverage(w, p) {
   for (const c of p.creates) {
     const id = String(nextId++);
-    w.contacts.push({ id, properties: { ...c.properties, ...(c.targeting || {}) } });
+    w.contacts.push({ id, properties: { ...c.properties, ...(c.targeting || {}), createdate: c.properties.email_checked_at } });
     w.companyContacts[c.company_id].push(id);
     for (const e of c.events) w.captured.push({ contact_id: id, seat: e.seat });
   }
@@ -478,4 +478,46 @@ test("seat override: 400 for a bad body, 404, 409, source rep, a resend changes 
   const after = { ...set, properties: { ...set.properties, ...back.properties } };
   assert.deepEqual(seatsOf(after, co(500)).seats, ["operational_owner"], "after auto the job's rule decides again");
   assert.equal(planSeatOverride(auto, contact, NOW).changed, false, "auto on a seat the job set: nothing to hand back");
+});
+
+// ---- the weekly report's coverage section and its SQL recount (Task 7) ----
+const { coverageReport, coverageMarkdown, coverageStored } = require("./coverage.js");
+const { recountCoverage } = require("./coverage_live.js");
+
+test("report section: counts what is stored, by hand, before any run, after run 1 and 91 days later", () => {
+  const w0 = coverageWorld();
+  const before = coverageReport({ ...w0, now: NOW });
+  assert.deepEqual(before, {
+    target_accounts: 4, seats: { filled: 0, unverified: 0, requested: 1, left: 0, gap: 11 }, fully_covered: 0,
+    added_by_enrichment: 0, left_people: 0, rechecked: 0, skipped_non_demo: 1,
+  }, "no seat is stored yet: the report guesses none from titles");
+  const w1 = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  assert.deepEqual(coverageReport({ ...w1, now: NOW }), {
+    target_accounts: 4, seats: { filled: 9, unverified: 1, requested: 0, left: 0, gap: 2 }, fully_covered: 2,
+    added_by_enrichment: 3, left_people: 0, rechecked: 1, skipped_non_demo: 1,
+  }, "rechecked: sol; the 3 added contacts' first check is not a recheck");
+  const w3 = applyCoverage(w1, plan(w1, LATER));
+  const r = coverageReport({ ...w3, now: LATER });
+  assert.deepEqual(r, {
+    target_accounts: 4, seats: { filled: 11, unverified: 1, requested: 0, left: 0, gap: 0 }, fully_covered: 3,
+    added_by_enrichment: 6, left_people: 1, rechecked: 9, skipped_non_demo: 1,
+  });
+  assert.deepEqual(coverageReport({ ...w3, now: LATER }), r, "a second report reads the same");
+  const md = coverageMarkdown(r);
+  assert.match(md, /^## Account coverage \(target accounts\)/);
+  assert.match(md, /\| 4 \| 3 \| 11 \| 1 \| 0 \| 0 \| 0 \|/);
+  assert.match(md, /Contacts added by enrichment: 6\. People who left: 1\. Emails rechecked in the last 7 days: 9\./);
+  assert.match(md, /Left out: 1 target account on a non-demo domain\./);
+});
+
+test("the stored read-back holds nothing of a real record, and the SQL recount (coverage_recount.sql) = coverageReport", () => {
+  const w1 = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  const w3 = applyCoverage(w1, plan(w1, LATER));
+  for (const [w, now] of [[coverageWorld(), NOW], [w1, NOW], [w3, LATER]]) {
+    const stored = coverageStored({ ...w, now });
+    assert.equal(JSON.stringify(stored).includes("planted"), false);
+    assert.deepEqual(recountCoverage(stored), coverageReport({ ...w, now }));
+  }
+  const empty = { now: NOW, companies: [], company_contacts: {}, contacts: [] };
+  assert.deepEqual(recountCoverage(empty), { target_accounts: 0, seats: { filled: 0, unverified: 0, requested: 0, left: 0, gap: 0 }, fully_covered: 0, added_by_enrichment: 0, left_people: 0, rechecked: 0, skipped_non_demo: 0 });
 });

@@ -24,6 +24,7 @@ const COVERAGE = {
   jobPrefix: "Set by the coverage job: ",
   aeQueues: ["enterprise_ae", "midmarket_ae", "smb_ae"],
   fallbackQueue: "sdr", // an unowned target account shows under sdr
+  reportDays: 7, // the weekly report counts emails rechecked in this many days
 };
 const CV_DAY = 864e5;
 
@@ -541,9 +542,87 @@ function planSeatOverride(v, contact, now = Date.now()) {
   };
 }
 
+// ---- the weekly report's section: what is stored, counted. Reads only; it reads the stored committee_seat, never a guess ----
+function coverageReport({ companies = [], contacts = [], companyContacts = {}, now = Date.now() }) {
+  const byId = Object.fromEntries(contacts.map((c) => [String(c.id), c]));
+  let skipped_non_demo = 0;
+  const seats = Object.fromEntries(COVERAGE.statusOrder.map((s) => [s, 0]));
+  let target_accounts = 0;
+  let fully_covered = 0;
+  const people = {};
+  for (const co of companies) {
+    if (cvProp(co, COVERAGE.targetField).toLowerCase() !== "true") continue;
+    if (!CVC.isDemoDomain(cvProp(co, "domain"))) {
+      skipped_non_demo += 1;
+      continue;
+    }
+    target_accounts += 1;
+    const linked = [...new Set((companyContacts[String(co.id)] || []).map(String))].map((id) => byId[id]).filter((c) => c && CVC.isDemoEmail(cvEmail(c)));
+    for (const c of linked) people[String(c.id)] = c;
+    const requested = cvList(cvProp(co, "coverage_requested"));
+    let all = true;
+    for (const seat of SEATS) {
+      const holders = linked.filter((c) => !cvLeft(c) && cvList(cvProp(c, "committee_seat")).includes(seat.id));
+      const left = linked.some((c) => cvLeft(c) && cvList(cvProp(c, "former_seat")).includes(seat.id));
+      const st = seatStatus(holders, { requested: requested.includes(seat.id), left, now });
+      seats[st] += 1;
+      if (st !== "filled") all = false;
+    }
+    if (all) fully_covered += 1;
+  }
+  const ppl = Object.values(people);
+  const from = now - COVERAGE.reportDays * CV_DAY;
+  const rechecked = ppl.filter((c) => {
+    const t = cvTime(cvProp(c, "email_checked_at"));
+    const made = cvTime(cvProp(c, "createdate"));
+    return t >= from && t <= now && !(made >= from); // a contact's first check, when it was added, is not a recheck
+  }).length;
+  return {
+    target_accounts,
+    seats,
+    fully_covered,
+    added_by_enrichment: ppl.filter((c) => cvProp(c, "buying_role_source") === "enrichment").length,
+    left_people: ppl.filter(cvLeft).length,
+    rechecked,
+    skipped_non_demo,
+  };
+}
+
+function coverageMarkdown(r) {
+  const s = r.seats;
+  return [
+    "## Account coverage (target accounts)",
+    "",
+    "| Target accounts | Fully covered | Filled | Unverified | Requested | Left | Gap |",
+    "|---|---|---|---|---|---|---|",
+    `| ${r.target_accounts} | ${r.fully_covered} | ${s.filled} | ${s.unverified} | ${s.requested} | ${s.left} | ${s.gap} |`,
+    "",
+    `Contacts added by enrichment: ${r.added_by_enrichment}. People who left: ${r.left_people}. Emails rechecked in the last ${COVERAGE.reportDays} days: ${r.rechecked}.`,
+    r.skipped_non_demo ? `Left out: ${r.skipped_non_demo} target account${r.skipped_non_demo === 1 ? "" : "s"} on a non-demo domain.` : "",
+  ].filter((l, i, a) => !(l === "" && i === a.length - 1)).join("\n");
+}
+
+// the rows a report read, as the SQL recount takes them: a non-demo record keeps only its id and flags
+function coverageStored({ companies = [], contacts = [], companyContacts = {}, now = Date.now() }) {
+  return {
+    now,
+    companies: companies.map((c) => {
+      const demo = CVC.isDemoDomain(cvProp(c, "domain"));
+      return { id: String(c.id), demo, target: cvProp(c, COVERAGE.targetField).toLowerCase() === "true", coverage_requested: demo ? cvProp(c, "coverage_requested") : "" };
+    }),
+    company_contacts: Object.fromEntries(Object.entries(companyContacts).map(([k, v]) => [String(k), v.map(String)])),
+    contacts: contacts.map((c) => {
+      if (!CVC.isDemoEmail(cvEmail(c))) return { id: String(c.id), demo: false };
+      const keep = ["committee_seat", "job_change", "former_seat", "email_status", "email_checked_at", "createdate", "buying_role_source"];
+      return { id: String(c.id), demo: true, ...Object.fromEntries(keep.map((k) => [k, cvProp(c, k)])) };
+    }),
+  };
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
     newContactProps, planCoverage, coverageSummary, coverageSettings,
     decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
+    coverageReport, coverageMarkdown, coverageStored,
   };
