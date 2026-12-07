@@ -1,0 +1,30 @@
+[
+  {
+    "id": "economic_buyer",
+    "label": "Economic buyer",
+    "role": "BUDGET_HOLDER",
+    "rule": "buying role BUDGET_HOLDER (finance exec or VP); or DECISION_MAKER with the founder function at a company under 200 staff",
+    "match": [
+      { "role": "BUDGET_HOLDER" },
+      { "role": "DECISION_MAKER", "functions": ["founder"], "smallCompany": true }
+    ]
+  },
+  {
+    "id": "operational_owner",
+    "label": "Operational owner",
+    "role": "DECISION_MAKER",
+    "rule": "buying role DECISION_MAKER with the sales or revenue operations function (CRO, VP of Sales, VP Revenue Operations, COO)",
+    "match": [
+      { "role": "DECISION_MAKER", "functions": ["sales", "revops-ops"] }
+    ]
+  },
+  {
+    "id": "compliance_owner",
+    "label": "Compliance owner",
+    "role": "LEGAL_AND_COMPLIANCE",
+    "rule": "buying role LEGAL_AND_COMPLIANCE",
+    "match": [
+      { "role": "LEGAL_AND_COMPLIANCE" }
+    ]
+  }
+]
