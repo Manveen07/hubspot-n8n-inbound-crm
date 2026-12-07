@@ -33,7 +33,7 @@ The problem it solves, as an agency sees it: positive replies die after the hand
 ## Constraints
 
 - All data is made up. Company domains are reserved `example.com` subdomains, like the inbound data.
-- The seller stays the one made-up company the inbound side already uses, so one portal has one seller. (Open: Manveen agreed to "a fraud-prevention SaaS"; see Open questions.)
+- The seller stays the one made-up company the inbound side already uses, so one portal has one seller. (Open: Manveen first agreed to a different made-up seller; see Open questions.)
 - n8n: Manveen's personal project folder on the agency's self-hosted n8n, with the test portal's own HubSpot credential. Never a client credential, never another workflow. On camera: the canvas only, no server address, no other workflows, no credentials panel.
 - Same repo, same style: plain JavaScript rule files with tests, n8n runs the same file, `deploy.py` builds the workflows and refuses drift between live code and the tested file.
 - Webhook protected by the shared key, like the form webhook (401 and no writes without it).
