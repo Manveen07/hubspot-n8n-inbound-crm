@@ -180,7 +180,285 @@ function orgChart(contacts, all = contacts) {
   return { roots: emails.filter((e) => !up[e]).sort(), edges, manager_unknown, loops_broken };
 }
 
+// ---- the nightly plan ----
+const CV_WRITES = ["committee_seat", "committee_seat_source", "email_status", "email_checked_at", "reports_to_email", "job_change", "former_seat"];
+const CV_MULTI = ["committee_seat", "former_seat", "targeting"];
+
+function cvSame(k, a, b) {
+  return CV_MULTI.includes(k) ? cvList(a).join(";") === cvList(b).join(";") : cvStr(a).toLowerCase() === cvStr(b).toLowerCase();
+}
+
+function cvQueue(company) {
+  const q = cvProp(company, "account_queue");
+  return COVERAGE.aeQueues.includes(q) ? q : COVERAGE.fallbackQueue;
+}
+
+function cvName(c) {
+  return [cvProp(c, "firstname"), cvProp(c, "lastname")].filter(Boolean).join(" ") || cvEmail(c) || `contact ${c.id}`;
+}
+
+function cvNum(a, b) {
+  return Number(a) - Number(b) || String(a).localeCompare(String(b));
+}
+
+/** the properties of a contact the job creates (targeting comes after its event, so it is not here) */
+function newContactProps(person, seats, now = Date.now()) {
+  const iso = new Date(now).toISOString();
+  const t = CVC.titleRole(person.jobtitle);
+  const roles = [...new Set([t.role, ...seats.map((id) => SEATS.find((s) => s.id === id)?.role)].filter(Boolean))].sort();
+  const status = COVERAGE.emailStatuses.includes(person.email_status) ? person.email_status : "unknown";
+  return {
+    email: cvStr(person.email).toLowerCase(),
+    firstname: cvStr(person.firstname),
+    lastname: cvStr(person.lastname),
+    jobtitle: cvStr(person.jobtitle),
+    committee_seat: [...seats].sort().join(";"),
+    committee_seat_source: "enrichment",
+    hs_buying_role: roles.join(";"),
+    buying_role_source: "enrichment",
+    buying_role_reason: `${COVERAGE.jobPrefix}${roles.join(";")}. Found by the people provider ${iso} for ${[...seats].sort().join(", ")}${t.role ? `; ${t.role}: ${t.why}` : ""}.`,
+    email_status: status,
+    email_checked_at: iso,
+    reports_to_email: cvStr(person.reports_to_email).toLowerCase(),
+  };
+}
+
+// reads: companies (with abm_target, domain, numberofemployees, account_queue, coverage_requested), contacts (every contact the run
+// read: emails of contacts anywhere block a create), companyContacts (company id -> contact ids), provider ({ findPeople,
+// verifyEmail, currentCompany }), captured (the targeting events the capture workflow holds: { contact_id, seat }).
+// Order: job change, email recheck, fill (requested seats first), reporting lines, seats, targeting.
+function planCoverage({ companies = [], contacts = [], companyContacts = {}, provider, captured = [], now = Date.now(), dry_run = false }) {
+  const iso = new Date(now).toISOString();
+  const skipped = { non_demo_companies: 0, non_demo_contacts: new Set(), non_demo_people: new Set() };
+  const byId = Object.fromEntries(contacts.map((c) => [String(c.id), c]));
+  const known = new Set(contacts.map(cvEmail).filter(Boolean));
+  const done = new Set(captured.map((e) => `${e.contact_id}|${e.seat}`));
+  const seen = new Set();
+
+  // in scope: a target account on a demo domain, and its demo contacts. Work copies; `before` is what HubSpot holds.
+  const accts = [];
+  for (const co of [...companies].sort((a, b) => cvNum(a.id, b.id))) {
+    if (cvProp(co, COVERAGE.targetField).toLowerCase() !== "true") continue;
+    const domain = cvProp(co, "domain").toLowerCase().replace(/^www\./, "");
+    if (!CVC.isDemoDomain(domain)) {
+      skipped.non_demo_companies += 1; // a real company: nothing about it is read further or written
+      continue;
+    }
+    const people = [];
+    for (const id of [...new Set((companyContacts[String(co.id)] || []).map(String))].sort(cvNum)) {
+      const c = byId[id];
+      if (!c || seen.has(id)) continue;
+      if (!CVC.isDemoEmail(cvEmail(c))) {
+        skipped.non_demo_contacts.add(id);
+        continue;
+      }
+      seen.add(id);
+      people.push({ id, company_id: String(co.id), isNew: false, before: c.properties || {}, properties: { ...(c.properties || {}) } });
+    }
+    accts.push({ company: { ...co, properties: { ...(co.properties || {}) } }, domain, people, found: null });
+  }
+  const found = (a) => a.found || (a.found = provider.findPeople(a.domain, now) || []);
+  const seatsNow = (a, w) => (cvLeft(w) ? [] : seatsOf(w, a.company).seats);
+  const state = (a, seatId) => {
+    const holders = a.people.filter((w) => seatsNow(a, w).includes(seatId));
+    const left = a.people.some((w) => cvLeft(w) && cvList(cvProp(w, "former_seat")).includes(seatId));
+    const requested = cvList(cvProp(a.company, "coverage_requested")).includes(seatId);
+    return { status: seatStatus(holders, { requested, left, now }), requested };
+  };
+
+  // 1. job change: every seat holder is asked about; one who works elsewhere now is marked left and stays where they are
+  let left_people = 0;
+  for (const a of accts)
+    for (const w of a.people) {
+      const seats = seatsNow(a, w);
+      if (!seats.length) continue;
+      const cur = provider.currentCompany(cvEmail(w), now);
+      if (!cur || cvStr(cur.domain).toLowerCase() === a.domain) continue;
+      Object.assign(w.properties, { job_change: "left", former_seat: seats.join(";") });
+      if (cvProp(w, "committee_seat_source") !== "rep") Object.assign(w.properties, { committee_seat: "", committee_seat_source: "" });
+      left_people += 1;
+    }
+
+  // 2. email recheck: holders checked more than verifiedDays ago (or never), oldest first, at most maxRechecks
+  const due = [];
+  for (const a of accts)
+    for (const w of a.people) {
+      if (!seatsNow(a, w).length) continue;
+      const t = cvTime(cvProp(w, "email_checked_at"));
+      if (Number.isFinite(t) && now - t <= COVERAGE.verifiedDays * CV_DAY) continue;
+      due.push({ w, t: Number.isFinite(t) ? t : -Infinity });
+    }
+  due.sort((x, y) => (x.t === y.t ? cvNum(x.w.id, y.w.id) : x.t - y.t));
+  const recheck = due.slice(0, COVERAGE.maxRechecks);
+  for (const { w } of recheck) {
+    const s = cvStr(provider.verifyEmail(cvEmail(w), now)?.status);
+    Object.assign(w.properties, { email_status: COVERAGE.emailStatuses.includes(s) ? s : "unknown", email_checked_at: iso });
+  }
+
+  // 3. fill: requested seats first, then left seats and gaps. A requested seat held only by an unverified person takes a valid
+  // person only. First valid person wins; else the best other one (catch-all, then unknown) as unverified; invalid never.
+  const creates = [];
+  let creates_cut = 0;
+  const queue = [];
+  for (const pass of [true, false]) for (const a of accts) for (const seat of SEATS) if (state(a, seat.id).requested === pass) queue.push({ a, seat });
+  for (const { a, seat } of queue) {
+    const st = state(a, seat.id);
+    const need = ["requested", "left", "gap"].includes(st.status) ? "any" : st.status === "unverified" && st.requested ? "valid" : null;
+    if (!need) continue;
+    let pick = null;
+    const others = { catch_all: null, unknown: null };
+    for (const person of found(a)) {
+      const email = cvStr(person.email).toLowerCase();
+      if (!seatsOf({ properties: { jobtitle: person.jobtitle } }, a.company).seats.includes(seat.id)) continue;
+      if (!CVC.isDemoEmail(email)) {
+        skipped.non_demo_people.add(email);
+        continue;
+      }
+      if (known.has(email)) continue; // already a contact somewhere: never a second one
+      const status = cvStr(provider.verifyEmail(email, now)?.status);
+      if (status === "valid") {
+        pick = { ...person, email_status: status };
+        break;
+      }
+      if (status in others && !others[status]) others[status] = { ...person, email_status: status };
+      else if (!(status in others) && status !== "invalid" && !others.unknown) others.unknown = { ...person, email_status: "unknown" };
+    }
+    if (!pick && need === "any") pick = others.catch_all || others.unknown;
+    if (!pick) continue;
+    if (creates.length >= COVERAGE.maxCreates) {
+      creates_cut += 1;
+      continue;
+    }
+    const seats = seatsOf({ properties: { jobtitle: pick.jobtitle } }, a.company).seats;
+    const w = { id: `new:${cvStr(pick.email).toLowerCase()}`, company_id: String(a.company.id), isNew: true, before: {}, properties: newContactProps(pick, seats, now) };
+    a.people.push(w);
+    known.add(cvEmail(w));
+    creates.push({ a, w });
+  }
+
+  // 4. reporting lines: the provider's manager when it names one, else the stored one; kept only at the same company
+  const everyone = accts.flatMap((a) => a.people);
+  const byEmail = Object.fromEntries(everyone.map((w) => [cvEmail(w), w]));
+  let manager_unknown = 0;
+  for (const a of accts)
+    for (const w of a.people) {
+      if (cvLeft(w)) continue;
+      const rec = found(a).find((p) => cvStr(p.email).toLowerCase() === cvEmail(w));
+      const raw = cvStr(rec?.reports_to_email).toLowerCase() || cvProp(w, "reports_to_email").toLowerCase();
+      const m = cleanReportsTo({ ...w, properties: { ...w.properties, reports_to_email: raw } }, byEmail);
+      if (raw && !m) manager_unknown += 1;
+      w.properties.reports_to_email = m;
+    }
+
+  // 5. seats: the rule's seats on every in-scope contact the job may write (never a rep's, never someone who left)
+  for (const a of accts)
+    for (const w of a.people) {
+      if (cvLeft(w) || cvProp(w, "committee_seat_source") === "rep") continue;
+      const seats = seatsOf(w, a.company).seats;
+      const source = !seats.length ? "" : cvProp(w, "committee_seat_source") === "enrichment" ? "enrichment" : "title_rule";
+      Object.assign(w.properties, { committee_seat: seats.join(";"), committee_seat_source: source });
+    }
+
+  // 6. targeting: verified holders get every target, unverified ones signals only; one event per contact and seat not yet captured
+  const plannedTargeting = (a, w) => {
+    const seats = seatsNow(a, w);
+    const want = !seats.length ? [] : isVerified(w, now) ? COVERAGE.targets : ["signals"];
+    if (cvSame("targeting", want.join(";"), cvStr(w.before.targeting))) return { targeting: null, events: [] };
+    const events = !want.length ? [] : seats.filter((s) => !done.has(`${w.id}|${s}`))
+      .map((s) => ({ contact_id: w.isNew ? null : w.id, email: cvEmail(w), company_id: w.company_id, seat: s, targeting: want.join(";"), at: iso }));
+    return { targeting: want.length ? { targeting: want.join(";"), targeting_event_at: iso } : { targeting: "" }, events };
+  };
+
+  const updates = [];
+  const outCreates = [];
+  for (const a of accts)
+    for (const w of a.people) {
+      const t = plannedTargeting(a, w);
+      if (w.isNew) continue;
+      const properties = {};
+      for (const k of CV_WRITES) if (!cvSame(k, w.properties[k], w.before[k])) properties[k] = cvStr(w.properties[k]);
+      if (Object.keys(properties).length || t.targeting) updates.push({ id: w.id, email: cvEmail(w), properties, targeting: t.targeting, events: t.events });
+    }
+  for (const { a, w } of creates) {
+    const t = plannedTargeting(a, w);
+    outCreates.push({ email: cvEmail(w), company_id: w.company_id, properties: w.properties, targeting: t.targeting, events: t.events });
+  }
+
+  // a request is cleared once its seat is filled
+  const company_updates = [];
+  for (const a of accts) {
+    const req = cvList(cvProp(a.company, "coverage_requested"));
+    const rest = req.filter((id) => state(a, id).status !== "filled");
+    if (rest.length !== req.length) {
+      a.company.properties.coverage_requested = rest.join(";");
+      company_updates.push({ id: String(a.company.id), properties: { coverage_requested: rest.join(";") } });
+    }
+  }
+
+  // what each account looks like once these writes are made
+  const accounts = accts.map((a) => {
+    const current = a.people.filter((w) => !cvLeft(w));
+    return {
+      id: String(a.company.id),
+      domain: a.domain,
+      name: cvProp(a.company, "name") || a.domain,
+      queue: cvQueue(a.company),
+      seats: accountCoverage(a.company, a.people, now).seats,
+      chart: orgChart(current, everyone),
+      people: Object.fromEntries(a.people.map((w) => [w.id, { name: cvName(w), email: cvEmail(w), title: cvProp(w, "jobtitle"), email_state: emailState(w, now), left: cvLeft(w) }])),
+    };
+  });
+  const events = [...outCreates.flatMap((c) => c.events), ...updates.flatMap((u) => u.events)];
+  const seatCounts = Object.fromEntries(COVERAGE.statusOrder.map((s) => [s, 0]));
+  for (const a of accounts) for (const s of Object.values(a.seats)) seatCounts[s.status] += 1;
+  const counts = {
+    target_accounts: accounts.length,
+    seats: seatCounts,
+    fully_covered: accounts.filter((a) => Object.values(a.seats).every((s) => s.status === "filled")).length,
+    creates: outCreates.length,
+    creates_cut,
+    left_people,
+    rechecked: recheck.length,
+    rechecks_cut: due.length - recheck.length,
+    manager_unknown,
+    updates: updates.length,
+    company_updates: company_updates.length,
+    events: events.length,
+  };
+  counts.changes = counts.creates + counts.updates + counts.company_updates;
+  return {
+    accounts,
+    creates: outCreates,
+    updates,
+    company_updates,
+    events,
+    skipped: { non_demo_companies: skipped.non_demo_companies, non_demo_contacts: skipped.non_demo_contacts.size, non_demo_people: skipped.non_demo_people.size },
+    counts,
+    dry_run: dry_run === true,
+  };
+}
+
+function coverageSummary(p, iso) {
+  const c = p.counts;
+  const s = c.seats;
+  return (
+    `Account coverage ${iso}: ${c.target_accounts} target accounts; seats ${s.filled} filled, ${s.unverified} unverified, ${s.requested} requested, ` +
+    `${s.left} left, ${s.gap} gap (${c.fully_covered} fully covered); ${c.creates} contacts added (${c.creates_cut} over the cap), ` +
+    `${c.left_people} marked left, ${c.rechecked} emails rechecked (${c.rechecks_cut} left for the next run), ${c.updates} contacts updated, ` +
+    `${c.events} targeting events; skipped ${p.skipped.non_demo_companies} non-demo companies, ${p.skipped.non_demo_contacts} non-demo contacts, ` +
+    `${p.skipped.non_demo_people} non-demo people.`
+  );
+}
+
+// the test path: {} runs now, { dry_run: true } plans and writes nothing, { now } moves the clock (so "90 days later" can be tested)
+function coverageSettings(body = {}, now = Date.now()) {
+  const t = typeof body.now === "number" ? body.now : Date.parse(cvStr(body.now));
+  const at = Number.isFinite(t) ? t : now;
+  return { write: body.dry_run !== true, now: at, now_iso: new Date(at).toISOString() };
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
+    newContactProps, planCoverage, coverageSummary, coverageSettings,
   };

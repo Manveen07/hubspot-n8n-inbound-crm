@@ -141,3 +141,266 @@ test("org chart: unknown managers counted, each loop broken once and counted, th
   assert.equal(chart.roots.length, 10 - chart.edges.length);
   assert.deepEqual(orgChart([], []), { roots: [], edges: [], manager_unknown: 0, loops_broken: 0 });
 });
+
+// ---- the nightly plan (Task 4) on a small world: 4 target accounts, 1 owned non-target, 1 real company, a fixture provider ----
+const { planCoverage, newContactProps, coverageSummary, coverageSettings } = require("./coverage.js");
+const { coverageProvider, cvParseCsv } = require("./coverage_provider.js");
+
+const D = (s) => `${s}.coverage.example.com`;
+const FIXTURE = [
+  "person,domain,email,firstname,lastname,jobtitle,email_status,reports_to_email,from,until",
+  `p1,${D("alder")},fern@${D("alder")},Fern,Okafor,Founder,valid,board@${D("alder")},,`,
+  `p2,${D("alder")},sol@${D("alder")},Sol,Varga,VP of Sales,valid,fern@${D("alder")},,`,
+  `p3,${D("alder")},gale@${D("alder")},Gale,Ibsen,General Counsel,invalid,fern@${D("alder")},,`,
+  `p4,${D("alder")},hale@${D("alder")},Hale,Moreau,Deputy General Counsel,catch_all,fern@${D("alder")},,`,
+  `p5,${D("alder")},lux@${D("alder")},Lux,Tanaka,Head of Legal,valid,fern@${D("alder")},,`,
+  `p6,${D("birch")},rook@${D("birch")},Rook,Adeyemi,VP of Sales,valid,,,`,
+  `p7,${D("birch")},wren@${D("birch")},Wren,Castillo,Vice President Sales,catch_all,,,`,
+  `p8,${D("birch")},ivy@${D("birch")},Ivy,Nakamura,General Counsel,valid,cfo@${D("birch")},,`,
+  `p13,${D("birch")},cfo@${D("birch")},Bo,Lind,Chief Financial Officer,valid,,,`,
+  `p9,${D("cedar")},mara@${D("cedar")},Mara,Lindqvist,Chief Revenue Officer,valid,,,2027-01-06T00:00:00Z`,
+  `p9,${D("dogwood")},mara@${D("dogwood")},Mara,Lindqvist,Chief Revenue Officer,valid,,2027-01-06T00:00:00Z,`,
+  `p10,${D("cedar")},otto@${D("cedar")},Otto,Reyes,VP Revenue Operations,valid,,,`,
+  `p14,${D("cedar")},cfo@${D("cedar")},Cy,Park,Chief Financial Officer,valid,gc@${D("cedar")},,`,
+  `p15,${D("cedar")},gc@${D("cedar")},Gil,Roth,General Counsel,valid,cfo@${D("cedar")},,`,
+  `p11,${D("dogwood")},quin@realmail-planted.com,Quin,Abara,VP Finance,valid,,,`,
+  `p12,${D("dogwood")},nell@${D("dogwood")},Nell,Sorensen,Chief Financial Officer,valid,,2026-12-17T00:00:00Z,`,
+  `p16,${D("dogwood")},gc@${D("dogwood")},Dee,Holm,"General Counsel, Privacy",valid,,,`,
+].join("\n");
+const provider = coverageProvider(FIXTURE);
+const LATER = NOW + 91 * DAY;
+
+function coverageWorld() {
+  const company = (id, slug, staff, extra = {}) => ({ id, properties: { domain: slug.includes(".") ? slug : D(slug), name: slug, numberofemployees: String(staff), abm_target: "true", ...extra } });
+  const fresh = { email_status: "valid", email_checked_at: ago(5) };
+  return {
+    companies: [
+      company("21", "alder", 60, { account_queue: "enterprise_ae" }),
+      company("22", "birch", 500, { account_queue: "smb_ae", coverage_requested: "compliance_owner" }),
+      company("23", "cedar", 300),
+      company("24", "dogwood", 150, { account_queue: "midmarket_ae" }),
+      company("25", "elm", 80, { abm_target: "false", account_queue: "smb_ae" }),
+      company("26", "realco-planted.com", 900, { account_queue: "enterprise_ae" }),
+    ],
+    contacts: [
+      ct("2101", `fern@${D("alder")}`, "Founder", { ...fresh, reports_to_email: `board@${D("alder")}` }),
+      ct("2102", `sol@${D("alder")}`, "VP of Sales", { email_status: "valid", email_checked_at: ago(100) }),
+      ct("2103", "someone@realmail-planted.com", "VP Finance", fresh),
+      ct("2104", `pip@${D("alder")}`, "Sales Manager"),
+      ct("2201", `cfo@${D("birch")}`, "Chief Financial Officer", { ...fresh, reports_to_email: `fern@${D("alder")}` }),
+      ct("2301", `mara@${D("cedar")}`, "Chief Revenue Officer", fresh),
+      ct("2302", `cfo@${D("cedar")}`, "Chief Financial Officer", { ...fresh, reports_to_email: `gc@${D("cedar")}` }),
+      ct("2303", `gc@${D("cedar")}`, "General Counsel", { ...fresh, reports_to_email: `cfo@${D("cedar")}` }),
+      ct("2401", `gc@${D("dogwood")}`, "General Counsel, Privacy", fresh),
+      ct("2501", `rook@${D("birch")}`, "VP of Sales", fresh), // already a contact (at elm): never created again
+      ct("2601", "buyer@realco-planted.com", "Chief Financial Officer", fresh),
+    ],
+    companyContacts: { 21: ["2101", "2102", "2103", "2104"], 22: ["2201"], 23: ["2301", "2302", "2303"], 24: ["2401"], 25: ["2501"], 26: ["2601"] },
+    captured: [],
+  };
+}
+// what HubSpot and the capture hold after a run's writes
+let nextId = 9000;
+function applyCoverage(w, p) {
+  for (const c of p.creates) {
+    const id = String(nextId++);
+    w.contacts.push({ id, properties: { ...c.properties, ...(c.targeting || {}) } });
+    w.companyContacts[c.company_id].push(id);
+    for (const e of c.events) w.captured.push({ contact_id: id, seat: e.seat });
+  }
+  const upd = Object.fromEntries(p.updates.map((u) => [u.id, u]));
+  w.contacts = w.contacts.map((x) => (upd[x.id] ? { ...x, properties: { ...x.properties, ...upd[x.id].properties, ...(upd[x.id].targeting || {}) } } : x));
+  for (const u of p.updates) for (const e of u.events) w.captured.push({ contact_id: u.id, seat: e.seat });
+  const cu = Object.fromEntries(p.company_updates.map((u) => [u.id, u.properties]));
+  w.companies = w.companies.map((x) => (cu[x.id] ? { ...x, properties: { ...x.properties, ...cu[x.id] } } : x));
+  return w;
+}
+const plan = (w, now = NOW, extra = {}) => planCoverage({ ...w, provider, now, ...extra });
+const statuses = (p) => Object.fromEntries(p.accounts.map((a) => [a.domain.split(".")[0], Object.values(a.seats).map((s) => s.status).join(",")]));
+
+test("provider fixture: people at a domain on a date, the verifier, and where a person works now", () => {
+  assert.deepEqual(cvParseCsv('a,b\n1,"x, y"\n\n2,"say ""hi"""\r\n'), [{ a: "1", b: "x, y" }, { a: "2", b: 'say "hi"' }]);
+  assert.deepEqual(provider.findPeople(D("dogwood"), NOW).map((p) => p.email), ["quin@realmail-planted.com", `gc@${D("dogwood")}`], "the new hire and the mover are not there yet");
+  assert.deepEqual(provider.findPeople(D("dogwood"), LATER).map((p) => p.email), [`mara@${D("dogwood")}`, "quin@realmail-planted.com", `nell@${D("dogwood")}`, `gc@${D("dogwood")}`]);
+  assert.deepEqual(provider.verifyEmail(`HALE@${D("alder")}`, NOW), { status: "catch_all", checked_at: new Date(NOW).toISOString() });
+  assert.equal(provider.verifyEmail("nobody@x.example.com", NOW).status, "unknown");
+  assert.deepEqual(provider.currentCompany(`mara@${D("cedar")}`, NOW), { domain: D("cedar"), email: `mara@${D("cedar")}` });
+  assert.deepEqual(provider.currentCompany(`mara@${D("cedar")}`, LATER), { domain: D("dogwood"), email: `mara@${D("dogwood")}` });
+  assert.equal(provider.currentCompany("nobody@x.example.com", NOW), null, "unknown to the provider: no verdict");
+});
+
+test("run 1: requested seats fill first, first valid person wins, else the best other one as unverified, no duplicate contact", () => {
+  const p = plan(coverageWorld());
+  assert.deepEqual(p.creates.map((c) => [c.email, c.company_id]), [[`ivy@${D("birch")}`, "22"], [`lux@${D("alder")}`, "21"], [`wren@${D("birch")}`, "22"]]);
+  const lux = p.creates[1];
+  assert.deepEqual([lux.properties.committee_seat, lux.properties.email_status, lux.properties.hs_buying_role, lux.properties.buying_role_source], ["compliance_owner", "valid", "LEGAL_AND_COMPLIANCE", "enrichment"]);
+  assert.equal(p.creates[2].properties.email_status, "catch_all", "no valid VP of Sales at birch: the catch-all one, as unverified");
+  assert.ok(!p.creates.some((c) => c.email.startsWith("rook@")), "rook is already a contact (at another company)");
+  assert.ok(!p.creates.some((c) => /^(gale|hale)@/.test(c.email)), "the invalid and catch-all counsels lose to the valid one");
+  assert.deepEqual(statuses(p), { alder: "filled,filled,filled", birch: "filled,unverified,filled", cedar: "filled,filled,filled", dogwood: "gap,gap,filled" });
+  assert.deepEqual(p.company_updates, [{ id: "22", properties: { coverage_requested: "" } }], "birch's request is filled, so it is cleared");
+  assert.deepEqual(p.counts.seats, { filled: 9, unverified: 1, requested: 0, left: 0, gap: 2 });
+  assert.deepEqual([p.counts.target_accounts, p.counts.fully_covered, p.counts.creates, p.counts.rechecked, p.counts.left_people], [4, 2, 3, 1, 0]);
+  assert.deepEqual(p.accounts.map((a) => a.queue), ["enterprise_ae", "smb_ae", "sdr", "midmarket_ae"], "an unowned target account shows under sdr");
+});
+
+test("run 1: the company is linked company first (an existing company, never a new one), then the contact", () => {
+  const p = plan(coverageWorld());
+  for (const c of p.creates) {
+    assert.ok(["21", "22", "23", "24"].includes(c.company_id), "an existing target company");
+    assert.equal("company" in c.properties, false, "no company name on the contact: HubSpot links, never creates");
+  }
+  assert.deepEqual(Object.keys(p).sort(), ["accounts", "company_updates", "counts", "creates", "dry_run", "events", "skipped", "updates"], "no company creates, moves or deletes");
+});
+
+test("a created contact: seat, the title rule's role plus the seat's role, enrichment source, email status, cleaned manager", () => {
+  const props = newContactProps({ email: "Fen@Small.coverage.example.com", firstname: "Fen", lastname: "Ru", jobtitle: "Founder", email_status: "valid", reports_to_email: "" }, ["economic_buyer"], NOW);
+  assert.deepEqual(props, {
+    email: "fen@small.coverage.example.com", firstname: "Fen", lastname: "Ru", jobtitle: "Founder",
+    committee_seat: "economic_buyer", committee_seat_source: "enrichment",
+    hs_buying_role: "BUDGET_HOLDER;DECISION_MAKER", buying_role_source: "enrichment",
+    buying_role_reason: `Set by the coverage job: BUDGET_HOLDER;DECISION_MAKER. Found by the people provider ${new Date(NOW).toISOString()} for economic_buyer; DECISION_MAKER: title "Founder" (exec, founder): runs the company.`,
+    email_status: "valid", email_checked_at: new Date(NOW).toISOString(), reports_to_email: "",
+  });
+  const p = plan(coverageWorld());
+  assert.equal(p.creates[0].properties.reports_to_email, `cfo@${D("birch")}`, "ivy's manager is a contact at birch: kept");
+  assert.equal(p.creates[1].properties.reports_to_email, `fern@${D("alder")}`);
+});
+
+test("targeting: verified holders get abm, sequence and signals; unverified get signals only, never sequence; one event per first add", () => {
+  const p = plan(coverageWorld());
+  const all = [...p.creates.map((c) => [c.email, c.targeting]), ...p.updates.filter((u) => u.targeting).map((u) => [u.email, u.targeting])];
+  const t = Object.fromEntries(all.map(([e, x]) => [e.split("@")[0] + "@" + e.split("@")[1].split(".")[0], x.targeting]));
+  assert.equal(t["wren@birch"], "signals");
+  assert.equal(t["lux@alder"], "abm;sequence;signals");
+  assert.equal(t["sol@alder"], "abm;sequence;signals", "sol's stale email was rechecked first, so sol is verified");
+  assert.ok(all.every(([, x]) => x.targeting === "signals" || x.targeting === "abm;sequence;signals"));
+  assert.ok(all.every(([, x]) => x.targeting_event_at === new Date(NOW).toISOString()));
+  assert.ok(!all.some(([e]) => e.startsWith("pip@")), "no seat, no targeting");
+  assert.equal(p.events.length, 10, "10 seat holders, one seat each");
+  assert.equal(p.events.filter((e) => e.contact_id === null).length, 3, "a created contact's events carry its email; the glue fills the id after the create");
+  // already captured (the post went through, the targeting write did not): no second event, targeting still written
+  const w = coverageWorld();
+  w.captured = [{ contact_id: "2101", seat: "economic_buyer" }];
+  const q = plan(w);
+  assert.equal(q.events.length, 9);
+  assert.equal(q.updates.find((u) => u.id === "2101").targeting.targeting, "abm;sequence;signals");
+});
+
+test("a second plan on the first plan's output writes nothing", () => {
+  const w = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  const p2 = plan(w);
+  assert.deepEqual([p2.creates, p2.updates, p2.company_updates, p2.events], [[], [], [], []]);
+  assert.equal(p2.counts.changes, 0);
+  assert.deepEqual(statuses(p2), { alder: "filled,filled,filled", birch: "filled,unverified,filled", cedar: "filled,filled,filled", dogwood: "gap,gap,filled" });
+});
+
+test("91 days later: rechecks, the mover is marked left and refilled, the mover is added at their new target account, the new hire fills a gap", () => {
+  let w = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  w = applyCoverage(w, plan(w));
+  const p = plan(w, LATER);
+  const mara = p.updates.find((u) => u.id === "2301");
+  assert.deepEqual(mara.properties, { committee_seat: "", committee_seat_source: "", former_seat: "operational_owner", job_change: "left" });
+  assert.deepEqual(mara.targeting, { targeting: "" }, "targeting cleared, no event");
+  assert.deepEqual(mara.events, []);
+  assert.deepEqual(p.creates.map((c) => [c.email, c.company_id, c.properties.committee_seat]), [
+    [`otto@${D("cedar")}`, "23", "operational_owner"], // the left seat refilled on the same run
+    [`nell@${D("dogwood")}`, "24", "economic_buyer"], // the new hire
+    [`mara@${D("dogwood")}`, "24", "operational_owner"], // the mover, at their new target account, with the new email
+  ]);
+  assert.equal(p.counts.left_people, 1);
+  assert.equal(p.counts.rechecked, 9, "every holder but the one who left: all checked more than 90 days ago");
+  assert.deepEqual(statuses(p), { alder: "filled,filled,filled", birch: "filled,unverified,filled", cedar: "filled,filled,filled", dogwood: "filled,filled,filled" });
+  const cedar = p.accounts.find((a) => a.id === "23");
+  assert.deepEqual(cedar.seats.operational_owner.left, ["2301"]);
+  // the mover stays at the old company: never moved or deleted, and the next run leaves them alone
+  const w2 = applyCoverage(w, p);
+  assert.ok(w2.companyContacts[23].includes("2301"));
+  const p4 = plan(w2, LATER);
+  assert.deepEqual([p4.creates.length, p4.updates.length, p4.company_updates.length, p4.events.length], [0, 0, 0, 0]);
+});
+
+test("a rep's seat is never written: a rep-set holder who leaves is marked left, the seat field stays", () => {
+  const w = coverageWorld();
+  w.contacts = w.contacts.map((x) => (x.id === "2301" ? { ...x, properties: { ...x.properties, committee_seat: "operational_owner", committee_seat_source: "rep" } } : x));
+  const p1 = plan(w);
+  assert.equal(p1.updates.find((u) => u.id === "2301")?.properties.committee_seat, undefined);
+  const p = plan(applyCoverage(w, p1), LATER);
+  const mara = p.updates.find((u) => u.id === "2301");
+  assert.deepEqual(mara.properties, { former_seat: "operational_owner", job_change: "left" });
+  assert.deepEqual(p.accounts.find((a) => a.id === "23").seats.operational_owner.left, ["2301"]);
+});
+
+test("reporting lines in the plan: managers cleared when unknown or at another company, loops kept in HubSpot and broken in the chart", () => {
+  const p = plan(coverageWorld());
+  const rt = (id) => p.updates.find((u) => u.id === id)?.properties.reports_to_email;
+  assert.equal(rt("2101"), "", "fern's board is not a contact");
+  assert.equal(rt("2201"), "", "birch's CFO named a manager at alder");
+  assert.equal(rt("2102"), `fern@${D("alder")}`, "the provider names sol's manager");
+  assert.equal(rt("2302"), undefined, "a loop is not written");
+  assert.equal(p.counts.manager_unknown, 2);
+  assert.equal(p.accounts.find((a) => a.id === "23").chart.loops_broken, 1);
+  assert.deepEqual(p.accounts.find((a) => a.id === "21").chart.edges.map((e) => e.from), [`lux@${D("alder")}`, `sol@${D("alder")}`]);
+});
+
+test("demo guard: a real company, a real contact at a demo company and a real person from the provider are never read into a write", () => {
+  const p = plan(coverageWorld());
+  assert.equal(JSON.stringify(p).includes("planted"), false);
+  assert.deepEqual(p.skipped, { non_demo_companies: 1, non_demo_contacts: 1, non_demo_people: 1 });
+  assert.ok(!p.updates.some((u) => ["2103", "2601", "2501"].includes(u.id)), "2501 is at a company that is not a target account");
+  assert.match(coverageSummary(p, new Date(NOW).toISOString()), /skipped 1 non-demo companies, 1 non-demo contacts, 1 non-demo people/);
+});
+
+test("caps: at most 20 creates per run (the rest counted), at most 50 rechecks, oldest first", () => {
+  const companies = [];
+  const people = [];
+  for (let i = 0; i < 8; i++) {
+    const d = D(`cap${i}`);
+    companies.push({ id: String(100 + i), properties: { domain: d, numberofemployees: "500", abm_target: "true" } });
+    for (const [t, n] of [["Chief Financial Officer", "f"], ["VP of Sales", "s"], ["General Counsel", "g"]]) people.push({ email: `${n}@${d}`, firstname: n, lastname: String(i), jobtitle: t, email_status: "valid", reports_to_email: "" });
+  }
+  const fake = {
+    findPeople: (domain) => people.filter((x) => x.email.endsWith("@" + domain)),
+    verifyEmail: (email, now) => ({ status: "valid", checked_at: new Date(now).toISOString() }),
+    currentCompany: () => null,
+  };
+  const p = planCoverage({ companies, contacts: [], companyContacts: {}, provider: fake, now: NOW });
+  assert.deepEqual([p.creates.length, p.counts.creates_cut], [20, 4]);
+  // 60 finance VPs, checked 91..150 days ago (and one never): 50 rechecked, the oldest first
+  const contacts = Array.from({ length: 60 }, (_, i) => ct(String(i + 1), `v${i}@${D("big")}`, "VP Finance", { email_status: "valid", email_checked_at: i === 59 ? "" : ago(91 + i) }));
+  const q = planCoverage({
+    companies: [{ id: "1", properties: { domain: D("big"), numberofemployees: "900", abm_target: "true" } }],
+    contacts, companyContacts: { 1: contacts.map((c) => c.id) }, provider: fake, now: NOW,
+  });
+  const rechecked = q.updates.filter((u) => u.properties.email_checked_at).map((u) => u.id);
+  assert.deepEqual([q.counts.rechecked, q.counts.rechecks_cut], [50, 10]);
+  assert.ok(rechecked.includes("60"), "never checked counts as oldest");
+  assert.ok(!rechecked.includes("1") && !rechecked.includes("10") && rechecked.includes("11"), "the 10 newest wait for the next run");
+});
+
+test("settings and summary: {} runs now and writes, dry_run plans only, now moves the clock", () => {
+  assert.deepEqual(coverageSettings({}, NOW), { write: true, now: NOW, now_iso: new Date(NOW).toISOString() });
+  assert.equal(coverageSettings({ dry_run: true }, NOW).write, false);
+  assert.equal(coverageSettings({ now: LATER }, NOW).now, LATER);
+  assert.equal(coverageSettings({ now: new Date(LATER).toISOString() }, NOW).now, LATER);
+  const p = plan(coverageWorld(), NOW, { dry_run: true });
+  assert.equal(p.dry_run, true);
+  assert.equal(
+    coverageSummary(p, new Date(NOW).toISOString()),
+    "Account coverage 2026-12-07T04:00:00.000Z: 4 target accounts; seats 9 filled, 1 unverified, 0 requested, 0 left, 2 gap (2 fully covered); " +
+      "3 contacts added (0 over the cap), 0 marked left, 1 emails rechecked (0 left for the next run), 7 contacts updated, 10 targeting events; " +
+      "skipped 1 non-demo companies, 1 non-demo contacts, 1 non-demo people.",
+  );
+});
+
+test("a requested seat held only by an unverified person takes a valid person only, and the request stays until it is filled", () => {
+  let w = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  w.companies = w.companies.map((x) => (x.id === "22" ? { ...x, properties: { ...x.properties, coverage_requested: "operational_owner" } } : x));
+  const p = plan(w);
+  assert.deepEqual([p.creates.length, p.company_updates.length], [0, 0], "no valid VP of Sales at birch: no second unverified one");
+  assert.equal(p.accounts.find((a) => a.id === "22").seats.operational_owner.status, "unverified", "unverified ranks above requested");
+  const extra = coverageProvider(FIXTURE + `\np20,${D("birch")},tam@${D("birch")},Tam,Osei,Chief Revenue Officer,valid,,,`);
+  const q = planCoverage({ ...w, provider: extra, now: NOW });
+  assert.deepEqual(q.creates.map((c) => c.email), [`tam@${D("birch")}`]);
+  assert.deepEqual(q.company_updates, [{ id: "22", properties: { coverage_requested: "" } }]);
+});
