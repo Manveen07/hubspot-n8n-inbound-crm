@@ -1,4 +1,4 @@
-# Account coverage: design (5 Dec 2026, draft for Manveen's approval)
+# Account coverage: design (5 Dec 2026, approved by Manveen 7 Dec)
 
 ## Intent
 
@@ -102,7 +102,7 @@ Expected on run 1 (to be computed by `coverage_live.js plan` before the live run
 3. The earlier live checks that the change touches pass again (replay, rep decisions, hand-off, committee).
 4. README, RULES, fields.md, RESULTS state only what a run printed.
 
-## Settled after the builder check (5 Dec; my calls, Manveen's to overrule)
+## Settled after the builder check (5 Dec; approved with the design 7 Dec)
 
 - Seats derive from feature 10's role, function and staff count; no second title parser. The 40 hand labels stay valid.
 - `hs_buying_role` is written by the coverage job only on contacts it creates; feature 10 treats source `enrichment` as protected.
