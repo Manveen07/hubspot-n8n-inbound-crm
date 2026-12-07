@@ -521,3 +521,215 @@ test("the stored read-back holds nothing of a real record, and the SQL recount (
   const empty = { now: NOW, companies: [], company_contacts: {}, contacts: [] };
   assert.deepEqual(recountCoverage(empty), { target_accounts: 0, seats: { filled: 0, unverified: 0, requested: 0, left: 0, gap: 0 }, fully_covered: 0, added_by_enrichment: 0, left_people: 0, rechecked: 0, skipped_non_demo: 0 });
 });
+
+// ---- Task 8: fields, setup, reset, the seeded leads and the people fixture ----
+const fs = require("node:fs");
+const path = require("node:path");
+const { readCsv, replay } = require("./replay.js");
+const { COMMITTEE } = require("./committee.js");
+const wfJson = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, f), "utf8"));
+const coverageLeads = readCsv(path.join(__dirname, "coverage-leads.csv"));
+const committeeLeads = readCsv(path.join(__dirname, "committee-leads.csv"));
+const fixtureText = fs.readFileSync(path.join(__dirname, "people-fixture.csv"), "utf8").replace(/\r/g, "");
+const fixtureRows = cvParseCsv(fixtureText);
+// the fixture's `later` date: the mover moves and the new hire starts on it. A live run 1 must come before it (or pass `now`),
+// and run 1 + 91 days after it.
+const FIXTURE_LATER = Date.parse("2027-03-01T00:00:00Z");
+const NEW_DOMAINS = ["ostlerby.coverage.example.com", "grisholt.coverage.example.com"];
+const COVERAGE_DOMAINS = [...new Set(committeeLeads.map((r) => r.domain)), ...NEW_DOMAINS];
+
+test("setup creates every coverage field with the rule file's values; buying_role_source gains enrichment", () => {
+  const js = wfJson("setup-workflow.json").nodes.find((n) => n.name === "Property definitions").parameters.jsCode;
+  const defs = JSON.parse(js.slice("return ".length, js.lastIndexOf(".map(")));
+  const d = (o, n) => defs.find((x) => x.objectType === o && x.def.name === n)?.def;
+  const values = (o, n) => d(o, n).options.map((x) => x.value);
+  const seatIds = SEATS.map((s) => s.id);
+  const multi = (o, n) => assert.deepEqual([d(o, n).type, d(o, n).fieldType], ["enumeration", "checkbox"], `${n} is a multi-select`);
+  multi("contacts", "committee_seat");
+  assert.deepEqual(values("contacts", "committee_seat"), seatIds);
+  assert.deepEqual(values("contacts", "committee_seat_source"), COVERAGE.seatSources);
+  assert.equal(d("contacts", "committee_seat_source").fieldType, "select");
+  assert.deepEqual(values("contacts", "email_status"), COVERAGE.emailStatuses);
+  assert.deepEqual(values("contacts", "job_change"), ["left"]);
+  multi("contacts", "former_seat");
+  assert.deepEqual(values("contacts", "former_seat"), seatIds);
+  multi("contacts", "targeting");
+  assert.deepEqual(values("contacts", "targeting"), COVERAGE.targets);
+  for (const n of ["email_checked_at", "targeting_event_at"]) assert.deepEqual([d("contacts", n).type, d("contacts", n).fieldType], ["datetime", "date"], n);
+  assert.deepEqual([d("contacts", "reports_to_email").type, d("contacts", "reports_to_email").fieldType], ["string", "text"]);
+  assert.deepEqual([d("companies", COVERAGE.targetField).type, d("companies", COVERAGE.targetField).fieldType], ["bool", "booleancheckbox"]);
+  multi("companies", "coverage_requested");
+  assert.deepEqual(values("companies", "coverage_requested"), seatIds);
+  assert.deepEqual(values("contacts", "buying_role_source"), COMMITTEE.sources);
+  assert.ok(COMMITTEE.sources.includes("enrichment"));
+  assert.equal(d("companies", "hs_is_target_account"), undefined, "HubSpot's own field: read, never created");
+});
+
+test("setup's portal check reads hs_is_target_account (a GET, nothing written) and reports what it found", () => {
+  const w = wfJson("setup-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const read = by["Read target account field"];
+  assert.equal(read.parameters.method, "GET");
+  assert.match(read.parameters.url, /\/crm\/v3\/properties\/companies\/hs_is_target_account$/);
+  assert.deepEqual(read.parameters.options?.response?.response, { neverError: true, fullResponse: true }, "a 404 (no such field) is an answer, not an error");
+  const src = (n) => Object.entries(w.connections).filter(([, c]) => c.main.flat().some((x) => x.node === n)).map(([k]) => k);
+  assert.deepEqual(src("Read target account field"), ["Read task-deal labels"]);
+  assert.deepEqual(src("Portal check"), ["Read target account field"]);
+  const out = new Function("$", by["Portal check"].parameters.jsCode)((n) => ({
+    first: () => ({ json: n === "Read target account field" ? { statusCode: 404, body: { message: "not found" } } : { statusCode: 200, body: {} } }),
+  }))[0].json;
+  assert.deepEqual(out.target_account, { status: 404, exists: false, name: null, type: null, fieldType: null, hubspotDefined: null, readOnlyValue: null });
+});
+
+test("fields.md lists every coverage field and the new buying_role_source value", () => {
+  const doc = fs.readFileSync(path.join(__dirname, "fields.md"), "utf8");
+  for (const n of ["committee_seat", "committee_seat_source", "email_status", "email_checked_at", "reports_to_email", "job_change", "former_seat", "targeting", "targeting_event_at", "abm_target", "coverage_requested", "hs_is_target_account"]) {
+    assert.ok(doc.includes("| `" + n + "` |"), n);
+  }
+  assert.match(doc.split("\n").find((l) => l.startsWith("| `buying_role_source` |")), /`enrichment`/);
+  assert.match(doc, /\*\*coverage\*\*/);
+});
+
+test("the reset knows every coverage lead and every fixture person who can be created, with their domains", () => {
+  const recs = wfJson("reset-workflow.json").nodes.find((n) => n.name === "Demo records").parameters.jsCode;
+  for (const r of coverageLeads) assert.ok(recs.includes(`"${r.email}"`) && recs.includes(`"${r.domain}"`), r.id);
+  for (const r of fixtureRows) assert.ok(recs.includes(`"${r.email}"`) && recs.includes(`"${r.domain}"`), r.email);
+});
+
+test("coverage-leads.csv: made-up people at the 2 new companies, routed offline to the expected queues; one company owned, one not", () => {
+  assert.equal(coverageLeads.length, 5);
+  for (const r of coverageLeads) {
+    assert.match(r.email, /^[a-z]+@[a-z]+\.coverage\.example\.com$/, r.id);
+    assert.ok(NEW_DOMAINS.includes(r.domain), r.id);
+    assert.equal(r.email.split("@")[1], r.domain, r.id);
+  }
+  const st = { contacts: {}, companies: {} };
+  const out = replay(coverageLeads.map(({ expect_queue, expect_seats, ...l }) => l), st);
+  for (const o of out) assert.equal(o.queue, coverageLeads.find((r) => r.id === o.id).expect_queue, o.id);
+  assert.deepEqual(Object.keys(st.companies).sort(), [...NEW_DOMAINS].sort());
+  assert.equal(st.companies["ostlerby.coverage.example.com"].properties.account_queue, "enterprise_ae");
+  assert.equal(st.companies["grisholt.coverage.example.com"].properties.account_queue ?? null, null, "unowned: the AE page shows it under sdr");
+  // the seats each one holds by the title rule at their company's size
+  for (const r of coverageLeads) {
+    const s = seatsOf({ properties: { jobtitle: r.job_title } }, { properties: { numberofemployees: r.employees } }).seats;
+    assert.equal(s.join(";"), r.expect_seats, r.id);
+  }
+});
+
+test("people-fixture.csv: every case the spec lists, counted", () => {
+  const cols = "person,domain,email,firstname,lastname,jobtitle,email_status,reports_to_email,from,until";
+  assert.equal(fixtureText.split("\n")[0], cols);
+  for (const r of fixtureRows) {
+    assert.ok(COVERAGE_DOMAINS.includes(r.domain), `${r.email}: one of the 6 coverage companies`);
+    assert.equal(r.email.split("@")[1], r.domain, r.email);
+    assert.ok(COVERAGE.emailStatuses.includes(r.email_status), r.email);
+  }
+  for (const d of COVERAGE_DOMAINS) assert.ok(fixtureRows.some((r) => r.domain === d), `${d} has people`);
+  const n = (s) => fixtureRows.filter((r) => r.email_status === s).length;
+  assert.ok(n("valid") >= 10);
+  assert.deepEqual([n("catch_all"), n("invalid"), n("unknown")], [1, 1, 1]);
+  // one mover: one person, two rows at two coverage companies, the old row ends when the new one starts (the `later` date)
+  const byPerson = {};
+  for (const r of fixtureRows) (byPerson[r.person] ||= []).push(r);
+  const movers = Object.values(byPerson).filter((rs) => rs.length > 1);
+  assert.equal(movers.length, 1);
+  const [old, now] = movers[0];
+  assert.notEqual(old.domain, now.domain);
+  assert.notEqual(old.email, now.email, "a new email at the new company, so no duplicate");
+  assert.deepEqual([old.from, Date.parse(old.until), Date.parse(now.from), now.until], ["", FIXTURE_LATER, FIXTURE_LATER, ""]);
+  // one new hire: visible only from the `later` date
+  const hires = Object.values(byPerson).filter((rs) => rs.length === 1 && rs[0].from);
+  assert.equal(hires.length, 1);
+  assert.equal(Date.parse(hires[0][0].from), FIXTURE_LATER);
+  assert.ok(FIXTURE_LATER > NOW && FIXTURE_LATER <= LATER, "after run 1, before run 1 + 91 days");
+  // manager links: one loop (two people naming each other) and one manager who is nobody the CRM or the provider knows
+  const up = Object.fromEntries(fixtureRows.filter((r) => r.reports_to_email).map((r) => [r.email, r.reports_to_email]));
+  const loops = Object.entries(up).filter(([a, b]) => up[b] === a && a < b);
+  assert.equal(loops.length, 1);
+  const known = new Set([...fixtureRows.map((r) => r.email), ...committeeLeads.map((r) => r.email), ...coverageLeads.map((r) => r.email)]);
+  assert.equal(Object.values(up).filter((m) => !known.has(m)).length, 1);
+  assert.ok(Object.keys(up).length >= 8, "most people name a manager");
+});
+
+test("words_check: both new CSVs are clean", () => {
+  const { scan, loadWords } = require("./words_check.js");
+  const words = loadWords(process.env.CRM_BANNED_WORDS || "/mnt/c/Users/Manveen/.config/hubspot-crm/banned-words.txt");
+  if (words === null) return; // no list on this machine: the repo-wide check says so
+  assert.deepEqual(scan([path.join(__dirname, "coverage-leads.csv"), path.join(__dirname, "people-fixture.csv")], words).length, 0);
+});
+
+// the seeded world as the live demo will hold it: feature 10's leads with the roles its job stored (and its two rep overrides),
+// the coverage leads, the 6 companies marked target accounts
+function seededWorld() {
+  const st = { contacts: {}, companies: {} };
+  const leads = [...committeeLeads, ...coverageLeads];
+  replay(leads.map(({ expect_queue, expect_roles, expect_source, expect_seats, ...l }) => l), st);
+  const reps = { C02: "BLOCKER", C06: "DECISION_MAKER" };
+  const companies = COVERAGE_DOMAINS.map((d, i) => ({
+    id: String(31 + i),
+    properties: { domain: d, name: leads.find((l) => l.domain === d).company, numberofemployees: st.companies[d].properties.numberofemployees, account_queue: st.companies[d].properties.account_queue || "", abm_target: "true" },
+  }));
+  const contacts = leads.map((l, i) => ({
+    id: String(3100 + i),
+    properties: {
+      email: l.email, firstname: l.first_name, lastname: l.last_name, jobtitle: l.job_title, createdate: new Date(NOW - 30 * DAY).toISOString(),
+      ...(l.expect_roles ? { hs_buying_role: reps[l.id] || l.expect_roles, buying_role_source: reps[l.id] ? "rep" : l.expect_source } : {}),
+    },
+  }));
+  const companyContacts = Object.fromEntries(companies.map((c) => [c.id, contacts.filter((x) => x.properties.email.endsWith("@" + c.properties.domain)).map((x) => x.id)]));
+  return { companies, contacts, companyContacts, captured: [] };
+}
+
+test("the fixture world: run 1, run 2 writes nothing, two requests, run 3 fills one, 91 days later run 4; every seat status appears", () => {
+  const fx = coverageProvider(fixtureText);
+  const run = (w, now) => planCoverage({ ...w, provider: fx, now });
+  const st = (p) => Object.fromEntries(p.accounts.map((a) => [a.domain.split(".")[0], Object.values(a.seats).map((s) => s.status).join(",")]));
+  const seen = new Set();
+  const p1 = run(seededWorld(), NOW);
+  assert.deepEqual(st(p1), {
+    quarlton: "filled,filled,filled", brindlecove: "filled,filled,filled", marrowfield: "filled,unverified,gap",
+    tessgrove: "filled,filled,filled", ostlerby: "filled,unverified,filled", grisholt: "gap,filled,gap",
+  }, "seats in seats.json order: economic buyer, operational owner, compliance owner");
+  assert.deepEqual(p1.creates.map((c) => c.email.split("@")[0]).sort(), ["bram", "caspian", "dorrit", "edda", "fennick", "ilse", "juno", "ottilie", "petra", "wilhelmina"]);
+  assert.ok(!p1.creates.some((c) => c.email.startsWith("hollis@")), "the invalid email is never created");
+  assert.equal(p1.creates.find((c) => c.email.startsWith("juno@")).properties.email_status, "unknown", "no valid one: added as unverified");
+  assert.deepEqual([p1.counts.manager_unknown, p1.accounts.find((a) => a.domain.startsWith("quarlton")).chart.loops_broken], [1, 1]);
+  assert.deepEqual(p1.skipped, { non_demo_companies: 0, non_demo_contacts: 0, non_demo_people: 0 });
+  Object.values(p1.counts.seats).forEach((v, i) => v && seen.add(COVERAGE.statusOrder[i]));
+  let w = applyCoverage(seededWorld(), p1);
+  const p2 = run(w, NOW + 3600e3);
+  assert.equal(p2.counts.changes + p2.events.length, 0, "run 2 writes nothing");
+  // an AE asks for ostlerby's operational owner (held by the catch-all person) and grisholt's economic buyer (a gap)
+  const ask = (domain, seat) => {
+    const co = w.companies.find((c) => c.properties.domain === domain);
+    const people = w.companyContacts[co.id].map((id) => w.contacts.find((c) => c.id === id));
+    const r = planFillRequest(validateFillRequest({ action: "fill_request", company_domain: domain, seat }), co, people, NOW);
+    assert.deepEqual([r.status, r.changed], [200, true], `${domain} ${seat}`);
+    co.properties = { ...co.properties, ...r.properties };
+  };
+  ask("ostlerby.coverage.example.com", "operational_owner");
+  ask("grisholt.coverage.example.com", "economic_buyer");
+  const p3 = run(w, NOW + 7200e3);
+  assert.deepEqual(p3.creates.map((c) => c.email), ["rosalind@ostlerby.coverage.example.com"], "the requested seat takes a valid person");
+  assert.deepEqual(st(p3).ostlerby, "filled,filled,filled");
+  assert.deepEqual(st(p3).grisholt, "requested,filled,gap", "nobody valid yet: the request stands");
+  Object.values(p3.counts.seats).forEach((v, i) => v && seen.add(COVERAGE.statusOrder[i]));
+  w = applyCoverage(w, p3);
+  const p4 = run(w, LATER);
+  assert.deepEqual(p4.creates.map((c) => c.email).sort(), ["amos@grisholt.coverage.example.com", "edda@grisholt.coverage.example.com"], "the new hire and the mover at their new company");
+  assert.equal(p4.counts.left_people, 1);
+  assert.deepEqual(st(p4).ostlerby, "filled,filled,left", "nobody else for the mover's seat");
+  assert.deepEqual(st(p4).grisholt, "filled,filled,filled");
+  assert.ok(p4.counts.rechecked >= 15 && p4.counts.rechecks_cut === 0, "every holder checked 91 days ago");
+  assert.deepEqual(p4.company_updates.map((u) => u.properties), [{ coverage_requested: "" }]);
+  Object.values(p4.counts.seats).forEach((v, i) => v && seen.add(COVERAGE.statusOrder[i]));
+  assert.deepEqual([...seen].sort(), [...COVERAGE.statusOrder].sort(), "filled, unverified, requested, left and gap each appear");
+  const p5 = run(applyCoverage(w, p4), LATER + 3600e3);
+  assert.equal(p5.counts.changes + p5.events.length, 0, "and the run after writes nothing");
+});
+
+test("setup's option update adds enrichment to buying_role_source on a portal where the field already exists", () => {
+  const js = wfJson("setup-workflow.json").nodes.find((n) => n.name === "Option updates").parameters.jsCode;
+  const ups = JSON.parse(js.slice("return ".length, js.lastIndexOf(".map(")));
+  assert.deepEqual(ups.find((u) => u.name === "buying_role_source")?.options.map((o) => o.value), COMMITTEE.sources);
+});

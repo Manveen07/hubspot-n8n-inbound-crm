@@ -60,7 +60,14 @@ QUEUES = [
 ]
 # outbound reply hand-off (handoff.js HANDOFF.repQueues + agencyQueue, HANDOFF.outcomes; a test checks the setup export)
 HANDOFF_QUEUES = QUEUES[:4] + ["agency"]
-BUYING_ROLE_SOURCES = ["title_rule", "behaviour", "rep"]
+# committee.js COMMITTEE.sources (a test checks); enrichment = the coverage job (feature 11) wrote it on a contact it created
+BUYING_ROLE_SOURCES = ["title_rule", "behaviour", "rep", "enrichment"]
+# account coverage (feature 11): coverage.js COVERAGE and seats.json (a test checks the setup export against them)
+SEAT_IDS = [s["id"] for s in json.loads((HERE / "seats.json").read_text(encoding="utf-8"))]
+SEAT_SOURCES = ["title_rule", "enrichment", "rep"]
+EMAIL_STATUSES = ["valid", "invalid", "catch_all", "unknown"]
+TARGETS = ["abm", "sequence", "signals"]
+TARGET_FIELD = "abm_target"  # COVERAGE.targetField; Task 11 may switch to HubSpot's own hs_is_target_account
 HANDOFF_OUTCOMES = [
     "worked",
     "meeting_booked",
@@ -847,7 +854,7 @@ PROPS = [
         {
             "name": "buying_role_source",
             "label": "Buying role source",
-            "description": "Who set hs_buying_role: title_rule or behaviour (the nightly committee job's guess) or rep (a person; the job never overwrites it).",
+            "description": "Who set hs_buying_role: title_rule or behaviour (the nightly committee job's guess), rep (a person; the job never overwrites it) or enrichment (the coverage job, on a contact it created; also never overwritten).",
             "type": "enumeration",
             "fieldType": "select",
             "groupName": "contactinformation",
@@ -882,6 +889,135 @@ PROPS = [
             ],
         },
     ),
+    # feature 11: account coverage. Seats, email status, reporting lines, job change and targeting on the contact; the target
+    # account flag and an AE's fill request on the company. fields.md has a row for each.
+    *(
+        (
+            "contacts",
+            {
+                "name": name,
+                "label": label,
+                "description": desc,
+                "type": typ,
+                "fieldType": field_type,
+                "groupName": "contactinformation",
+            }
+            | (
+                {
+                    "options": [
+                        {"label": v, "value": v, "displayOrder": i}
+                        for i, v in enumerate(values)
+                    ]
+                }
+                if values
+                else {}
+            ),
+        )
+        for name, label, desc, typ, field_type, values in (
+            (
+                "committee_seat",
+                "Committee seat",
+                "The seats this person holds at their target account (seats.json). Written by the coverage job, or by a rep (then the job never touches it).",
+                "enumeration",
+                "checkbox",
+                SEAT_IDS,
+            ),
+            (
+                "committee_seat_source",
+                "Committee seat source",
+                "Who set committee_seat: title_rule or enrichment (the coverage job) or rep (a person; the job never overwrites it).",
+                "enumeration",
+                "select",
+                SEAT_SOURCES,
+            ),
+            (
+                "email_status",
+                "Email status",
+                "The verifier's answer for the work email. Verified = valid and checked within 90 days; catch_all counts as unverified.",
+                "enumeration",
+                "select",
+                EMAIL_STATUSES,
+            ),
+            (
+                "email_checked_at",
+                "Email checked at",
+                "When the work email was last checked. The coverage job rechecks seat holders older than 90 days, oldest first.",
+                "datetime",
+                "date",
+                None,
+            ),
+            (
+                "reports_to_email",
+                "Reports to (email)",
+                "The manager's email, kept only when the manager is a contact at the same company. The AE page draws the org chart from it.",
+                "string",
+                "text",
+                None,
+            ),
+            (
+                "job_change",
+                "Job change",
+                "left: the people provider says this person works elsewhere now. The contact stays at the old company as the record.",
+                "enumeration",
+                "select",
+                ["left"],
+            ),
+            (
+                "former_seat",
+                "Former seat",
+                "The seats this person held when they left.",
+                "enumeration",
+                "checkbox",
+                SEAT_IDS,
+            ),
+            (
+                "targeting",
+                "Targeting",
+                "abm, sequence, signals for a verified seat holder; signals only when the email is not verified. Written after its event posts.",
+                "enumeration",
+                "checkbox",
+                TARGETS,
+            ),
+            (
+                "targeting_event_at",
+                "Targeting event at",
+                "When the coverage job last posted this person's targeting event.",
+                "datetime",
+                "date",
+                None,
+            ),
+        )
+    ),
+    (
+        "companies",
+        {
+            "name": TARGET_FIELD,
+            "label": "Target account (ABM)",
+            "description": "A demo company the coverage job keeps three seats filled at. Chosen, never inherited from ownership.",
+            "type": "bool",
+            "fieldType": "booleancheckbox",
+            "groupName": "companyinformation",
+            "options": [
+                {"label": "Yes", "value": "true", "displayOrder": 0},
+                {"label": "No", "value": "false", "displayOrder": 1},
+            ],
+        },
+    ),
+    (
+        "companies",
+        {
+            "name": "coverage_requested",
+            "label": "Coverage requested",
+            "description": "Seats an AE asked to be filled (rep decision webhook). The coverage job fills them first and clears each once it is filled.",
+            "type": "enumeration",
+            "fieldType": "checkbox",
+            "groupName": "companyinformation",
+            "options": [
+                {"label": v, "value": v, "displayOrder": i}
+                for i, v in enumerate(SEAT_IDS)
+            ],
+        },
+    ),
 ]
 
 
@@ -895,6 +1031,9 @@ return [{ json: {
     readOnlyValue: b.modificationMetadata?.readOnlyValue ?? null, options: (b.options || []).map((o) => ({ value: o.value, label: o.label, hidden: o.hidden })) },
   deal_contact_labels: labels('Read deal-contact labels'),
   task_deal_labels: labels('Read task-deal labels'),
+  target_account: ((t) => ({ status: t.statusCode, exists: t.statusCode === 200, name: (t.body || {}).name ?? null, type: (t.body || {}).type ?? null,
+    fieldType: (t.body || {}).fieldType ?? null, hubspotDefined: (t.body || {}).hubspotDefined ?? null,
+    readOnlyValue: (t.body || {}).modificationMetadata?.readOnlyValue ?? null }))(r('Read target account field')),
 } }];
 """
 
@@ -905,7 +1044,8 @@ def setup_nodes() -> tuple[list[dict], dict]:
         [
             {"name": d["name"], "options": d["options"]}
             for o, d in PROPS
-            if o == "contacts" and d["name"] in ("routed_to", "decision_queue")
+            # buying_role_source gained enrichment (feature 11) after it was created live
+            if o == "contacts" and d["name"] in ("routed_to", "decision_queue", "buying_role_source")
         ]
     )
     nodes = [
@@ -974,7 +1114,17 @@ def setup_nodes() -> tuple[list[dict], dict]:
             ),
             [660, 300],
         ),
-        (code("Portal check", PORTAL_CHECK_JS), [880, 300]),
+        # feature 11: does this portal have HubSpot's own target-account flag? (read only; builder call 3 in the coverage plan)
+        (
+            hubspot(
+                "Read target account field",
+                "GET",
+                f"{API}/crm/v3/properties/companies/hs_is_target_account",
+                never_error=True,
+            ),
+            [880, 300],
+        ),
+        (code("Portal check", PORTAL_CHECK_JS), [1100, 300]),
     ]
     edges = [
         ("Run once", 0, "Property definitions"),
@@ -984,13 +1134,15 @@ def setup_nodes() -> tuple[list[dict], dict]:
         ("Option updates", 0, "Update options"),
         ("Read buying role field", 0, "Read deal-contact labels"),
         ("Read deal-contact labels", 0, "Read task-deal labels"),
-        ("Read task-deal labels", 0, "Portal check"),
+        ("Read task-deal labels", 0, "Read target account field"),
+        ("Read target account field", 0, "Portal check"),
     ]
     return [n | {"position": pos} for n, pos in nodes], edges
 
 
 # ---------- reset: archive the demo records so the live replay can start clean ----------
-# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv, funnel-leads.csv, handoff-replies.csv and committee-leads.csv (all on reserved
+# Matches only the exact emails and domains in leads.csv, hygiene-leads.csv, funnel-leads.csv, handoff-replies.csv, committee-leads.csv,
+# coverage-leads.csv and people-fixture.csv (all on reserved
 # example.com subdomains, or a made-up not.a.real.lead.* gmail.com address) plus the smoke lead. Deals, tasks and notes linked to
 # those contacts go too. Searches go 100 emails / 30 domains at a time, so the 300 funnel leads fit in one run.
 # HubSpot archive = recycle bin, restorable for 90 days.
@@ -1004,6 +1156,8 @@ DEMO_CSVS = (
     "funnel-leads.csv",  # feature 8's 300 synthetic leads (funnel_data.js)
     "handoff-replies.csv",  # outbound hand-off's 24 seeded replies (their notes are archived through the contacts)
     "committee-leads.csv",  # buying committee's 10 leads at 4 made-up companies (its tasks go with the deal's form contact)
+    "coverage-leads.csv",  # account coverage's 5 leads at 2 more made-up companies
+    "people-fixture.csv",  # every person the fixture people provider knows: the coverage job may create any valid one of them
 )
 
 DEMO_SEARCHES_JS = """

@@ -13,9 +13,9 @@ const COMMITTEE = {
   roles: ["BLOCKER", "BUDGET_HOLDER", "CHAMPION", "DECISION_MAKER", "END_USER", "EXECUTIVE_SPONSOR", "INFLUENCER", "LEGAL_AND_COMPLIANCE", "OTHER"],
   // the roles the job may guess; BLOCKER, EXECUTIVE_SPONSOR and OTHER come only from a rep
   ruleRoles: ["CHAMPION", "DECISION_MAKER", "BUDGET_HOLDER", "INFLUENCER", "END_USER", "LEGAL_AND_COMPLIANCE"],
-  sources: ["title_rule", "behaviour", "rep"],
-  // roles this job never rewrites: a rep's, and those the coverage job (feature 11) wrote on contacts it created.
-  // enrichment joins `sources` when deploy.py adds it to buying_role_source's options (feature 11, Task 8).
+  // enrichment: the coverage job (feature 11) wrote the roles on a contact it created
+  sources: ["title_rule", "behaviour", "rep", "enrichment"],
+  // roles this job never rewrites: a rep's, and the coverage job's
   protectedSources: ["rep", "enrichment"],
   // the seller sells B2B sales software: sales and revenue operations leaders decide
   buyingFunctions: ["sales", "revops-ops"],
@@ -345,7 +345,7 @@ function committeeReport(reads) {
   const people = {};
   for (const v of view) for (const c of v.members) people[String(c.id)] = c;
   const by_role = Object.fromEntries(COMMITTEE.roles.map((r) => [r, 0]));
-  const by_source = { title_rule: 0, behaviour: 0, rep: 0, none: 0 };
+  const by_source = { title_rule: 0, behaviour: 0, rep: 0, enrichment: 0, none: 0 };
   for (const c of Object.values(people)) {
     for (const r of parseRoles(cprop(c, "hs_buying_role"))) by_role[r] = (by_role[r] || 0) + 1;
     const s = cprop(c, "buying_role_source");
@@ -367,7 +367,7 @@ function committeeReport(reads) {
 }
 
 function committeeReportLine(r) {
-  return `Committee: ${r.open_deals} open deals, ${r.single_threaded} single-threaded, ${r.no_decision_maker} with no decision maker, ${r.no_champion} with no champion, ${r.covered} covered; ${r.contacts} contacts (roles by source: ${r.by_source.title_rule} title rule, ${r.by_source.behaviour} behaviour, ${r.by_source.rep} rep, ${r.by_source.none} none).`;
+  return `Committee: ${r.open_deals} open deals, ${r.single_threaded} single-threaded, ${r.no_decision_maker} with no decision maker, ${r.no_champion} with no champion, ${r.covered} covered; ${r.contacts} contacts (roles by source: ${r.by_source.title_rule} title rule, ${r.by_source.behaviour} behaviour, ${r.by_source.rep} rep, ${r.by_source.enrichment} enrichment, ${r.by_source.none} none).`;
 }
 
 function committeeMarkdown(r) {
@@ -379,7 +379,7 @@ function committeeMarkdown(r) {
     "|---|---|---|---|---|",
     `| ${r.open_deals} | ${r.single_threaded} | ${r.no_decision_maker} | ${r.no_champion} | ${r.covered} |`,
     "",
-    `Contacts on those deals' committees: ${r.contacts}. Roles held: ${roles}. Set by: title rule ${r.by_source.title_rule}, behaviour ${r.by_source.behaviour}, rep ${r.by_source.rep}, none ${r.by_source.none}.`,
+    `Contacts on those deals' committees: ${r.contacts}. Roles held: ${roles}. Set by: title rule ${r.by_source.title_rule}, behaviour ${r.by_source.behaviour}, rep ${r.by_source.rep}, enrichment ${r.by_source.enrichment}, none ${r.by_source.none}.`,
     r.skipped_non_demo_deals ? `Left out: ${r.skipped_non_demo_deals} open deals on non-demo companies.` : "",
   ].filter((l, i, a) => !(l === "" && i === a.length - 1)).join("\n");
 }

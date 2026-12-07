@@ -128,7 +128,7 @@ function recountCommittee(stored) {
   return {
     open_deals: v.open_deals, single_threaded: v.single_threaded, no_decision_maker: v.no_decision_maker, no_champion: v.no_champion, covered: v.covered, contacts: v.contacts,
     by_role: Object.fromEntries(COMMITTEE.roles.map((r) => [r, v[`role:${r}`]])),
-    by_source: { title_rule: v["source:title_rule"], behaviour: v["source:behaviour"], rep: v["source:rep"], none: v["source:none"] },
+    by_source: { title_rule: v["source:title_rule"], behaviour: v["source:behaviour"], rep: v["source:rep"], enrichment: v["source:enrichment"], none: v["source:none"] },
   };
 }
 

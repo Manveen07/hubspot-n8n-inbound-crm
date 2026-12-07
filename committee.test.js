@@ -13,16 +13,17 @@ test("setup's portal check reads HubSpot's buying role field and the association
   const next = nextOf(w);
   const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
   assert.ok(next("Run once").includes("Read buying role field"));
-  const chain = ["Read buying role field", "Read deal-contact labels", "Read task-deal labels", "Portal check"];
+  // feature 11 added the target-account read before the check
+  const chain = ["Read buying role field", "Read deal-contact labels", "Read task-deal labels", "Read target account field", "Portal check"];
   for (let i = 0; i + 1 < chain.length; i++) assert.deepEqual(next(chain[i]), [chain[i + 1]]);
-  for (const n of chain.slice(0, 3)) assert.equal(by[n].parameters.method, "GET", n);
+  for (const n of chain.slice(0, 4)) assert.equal(by[n].parameters.method, "GET", n);
   assert.match(by["Read buying role field"].parameters.url, /crm\/v3\/properties\/contacts\/hs_buying_role$/);
   assert.deepEqual(next("Portal check"), [], "nothing after the check");
 });
 
 const {
   COMMITTEE, titleRole, isDemoEmail, parseRoles, championWhy, planContactRole, coverage, planCommittee, committeeSummary, committeeSettings,
-  validateRoleOverride, planRoleOverride, committeeReport, committeeMarkdown,
+  validateRoleOverride, planRoleOverride, committeeReport, committeeMarkdown, committeeReportLine,
 } = require("./committee.js");
 
 const NOW = Date.UTC(2026, 11, 3, 21, 0, 0);
@@ -273,7 +274,7 @@ test("report section: counts what is stored, by hand on the seeded world after o
   assert.deepEqual(r, {
     open_deals: 6, single_threaded: 2, no_decision_maker: 3, no_champion: 0, covered: 2, contacts: 13,
     by_role: { BLOCKER: 0, BUDGET_HOLDER: 1, CHAMPION: 7, DECISION_MAKER: 3, END_USER: 4, EXECUTIVE_SPONSOR: 0, INFLUENCER: 4, LEGAL_AND_COMPLIANCE: 1, OTHER: 0 },
-    by_source: { title_rule: 5, behaviour: 7, rep: 1, none: 0 }, skipped_non_demo_deals: 1, no_company: 1,
+    by_source: { title_rule: 5, behaviour: 7, rep: 1, enrichment: 0, none: 0 }, skipped_non_demo_deals: 1, no_company: 1,
   });
   assert.match(committeeMarkdown(r), /\| 6 \| 2 \| 3 \| 0 \| 2 \|/);
 });
@@ -536,4 +537,15 @@ test("an enrichment contact on an open deal keeps its roles and source through p
   const again = planCommittee(apply(w, p));
   assert.ok(!again.role_updates.some((u) => u.id === "302"));
   assert.ok(COMMITTEE.protectedSources.includes("enrichment") && COMMITTEE.protectedSources.includes("rep"));
+  assert.deepEqual(COMMITTEE.sources, ["title_rule", "behaviour", "rep", "enrichment"], "a source of buying_role_source like the others");
+  // the report counts it as its own source, and the SQL recount agrees
+  const r = committeeReport(w);
+  assert.equal(r.by_source.enrichment, 1);
+  assert.equal(r.by_source.none, 0);
+  assert.match(committeeReportLine(r), /1 enrichment/);
+  assert.match(committeeMarkdown(r), /enrichment 1/);
+  const { o, by } = chainOutputs(w, wf("committee-workflow.json"), committeeSettings({ dry_run: true }, NOW));
+  const stored = runNode(by.Plan.parameters.jsCode, o)[0].stored;
+  const { skipped_non_demo_deals, no_company, ...rest } = r;
+  assert.deepEqual(recountCommittee(stored), rest);
 });

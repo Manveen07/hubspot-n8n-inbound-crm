@@ -50,5 +50,5 @@ UNION ALL SELECT 'covered', TOTAL(n > 1 AND dm > 0 AND ch > 0) FROM per_deal
 UNION ALL SELECT 'contacts', COUNT(*) FROM people
 UNION ALL SELECT 'role:' || rn.role, (SELECT COUNT(*) FROM people p WHERE instr(p.r, ';' || rn.role || ';') > 0) FROM role_names rn
 UNION ALL SELECT 'source:' || s.name, (SELECT COUNT(*) FROM people p
-  WHERE (CASE WHEN p.source IN ('title_rule', 'behaviour', 'rep') THEN p.source ELSE 'none' END) = s.name)
-  FROM (SELECT 'title_rule' AS name UNION ALL SELECT 'behaviour' UNION ALL SELECT 'rep' UNION ALL SELECT 'none') s;
+  WHERE (CASE WHEN p.source IN ('title_rule', 'behaviour', 'rep', 'enrichment') THEN p.source ELSE 'none' END) = s.name)
+  FROM (SELECT 'title_rule' AS name UNION ALL SELECT 'behaviour' UNION ALL SELECT 'rep' UNION ALL SELECT 'enrichment' UNION ALL SELECT 'none') s;

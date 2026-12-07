@@ -1,0 +1,6 @@
+id,first_name,last_name,email,company,domain,employees,job_title,country,source,message,utm_source,utm_medium,utm_campaign,expect_queue,expect_seats
+V01,Tobiah,Grenville,tobiah@ostlerby.coverage.example.com,Ostlerby Freight,ostlerby.coverage.example.com,1500,Chief Financial Officer,GB,content download,"Getting the cost guide.",google,organic,cost guide,sdr,economic_buyer
+V02,Maren,Holtby,maren@ostlerby.coverage.example.com,Ostlerby Freight,ostlerby.coverage.example.com,1500,VP of Sales,GB,newsletter,"Subscribing for the routing tips.",email,newsletter,weekly digest,sdr,operational_owner
+V03,Kit,Abernathy,kit@ostlerby.coverage.example.com,Ostlerby Freight,ostlerby.coverage.example.com,1500,Director of Sales Operations,GB,demo form,"We want every inbound lead to reach the right rep on the same day.",google,cpc,routing demo,enterprise_ae,
+V04,Lowen,Pryce,lowen@grisholt.coverage.example.com,Grisholt Foods,grisholt.coverage.example.com,120,Operations Manager,US,newsletter,"Subscribing for tips.",email,newsletter,weekly digest,sdr,
+V05,Sabine,Torvald,sabine@grisholt.coverage.example.com,Grisholt Foods,grisholt.coverage.example.com,120,Marketing Manager,US,content download,"Reading the CRM hygiene checklist.",linkedin,paid_social,hygiene checklist,sdr,
