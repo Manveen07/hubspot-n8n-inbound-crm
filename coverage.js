@@ -619,10 +619,48 @@ function coverageStored({ companies = [], contacts = [], companyContacts = {}, n
   };
 }
 
+// ---- the targeting capture (the 11th workflow): what the outbound tool's webhook would hold. Pure: the glue keeps `held` ----
+// body: { events: [{ contact_id, seat, email, company_id, targeting, at }] } stores each new contact id + seat once and counts a
+// repeat (at least once in, counted once); { list: true } returns what is held. A non-demo email is refused and never echoed.
+const CV_CAPTURE_MAX = 500;
+function captureEvents(held = [], body = {}, now = Date.now()) {
+  const list = (held || []).map((e) => ({ ...e }));
+  const b = body && typeof body === "object" && !Array.isArray(body) ? body : {};
+  if (b.list === true && !("events" in b)) return { status: 200, body: { status: 200, held: list.length, events: list }, held: list };
+  if (!Array.isArray(b.events) || b.events.length > CV_CAPTURE_MAX) {
+    return { status: 400, body: { status: 400, error: `send { events: [...] } (at most ${CV_CAPTURE_MAX}) or { list: true }` }, held: list };
+  }
+  const at = new Map(list.map((e) => [`${e.contact_id}|${e.seat}`, e]));
+  let stored = 0;
+  let duplicates = 0;
+  const rejected_rows = [];
+  b.events.forEach((e, index) => {
+    const email = cvStr(e?.email).toLowerCase();
+    if (!CVC.isDemoEmail(email)) return rejected_rows.push({ index, reason: "not a demo email" });
+    const contact_id = /^\d+$/.test(cvStr(e?.contact_id)) ? cvStr(e.contact_id) : "";
+    const seat = cvStr(e?.seat).toLowerCase();
+    const targeting = cvList(e?.targeting);
+    if (!contact_id || !CV_SEAT_IDS().includes(seat) || !targeting.length || targeting.some((t) => !COVERAGE.targets.includes(t))) {
+      return rejected_rows.push({ index, reason: "needs a contact_id, a seat id and targeting values" });
+    }
+    const key = `${contact_id}|${seat}`;
+    if (at.has(key)) {
+      duplicates += 1;
+      at.get(key).repeats = (at.get(key).repeats || 0) + 1;
+      return;
+    }
+    const row = { contact_id, seat, email, company_id: cvStr(e.company_id), targeting: targeting.join(";"), at: cvStr(e.at), received_at: new Date(now).toISOString() };
+    at.set(key, row);
+    list.push(row);
+    stored += 1;
+  });
+  return { status: 200, body: { status: 200, stored, duplicates, rejected: rejected_rows.length, rejected_rows, held: list.length }, held: list };
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
     newContactProps, planCoverage, coverageSummary, coverageSettings,
     decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
-    coverageReport, coverageMarkdown, coverageStored,
+    coverageReport, coverageMarkdown, coverageStored, captureEvents,
   };

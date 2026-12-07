@@ -733,3 +733,248 @@ test("setup's option update adds enrichment to buying_role_source on a portal wh
   const ups = JSON.parse(js.slice("return ".length, js.lastIndexOf(".map(")));
   assert.deepEqual(ups.find((u) => u.name === "buying_role_source")?.options.map((o) => o.value), COMMITTEE.sources);
 });
+
+// ---- Task 9: the 10th workflow (account coverage) and the 11th (targeting capture) ----
+const { captureEvents } = require("./coverage.js");
+const pureOf = (f) => fs.readFileSync(path.join(__dirname, f), "utf8").replace(/\r\n/g, "\n").split("\nif (typeof module")[0];
+// what deploy.py pastes into a coverage Code node: hygiene.js's and committee.js's rules, the seats, coverage.js, the provider
+// and its fixture (when asked), then the glue files
+function coverageCode(glues = [], provider = true) {
+  const parts = [pureOf("hygiene.js"), pureOf("committee.js"), `const COVERAGE_SEATS = ${JSON.stringify(require("./seats.json"))};`, pureOf("coverage.js")];
+  if (provider) parts.push(pureOf("coverage_provider.js"), `const COVERAGE_FIXTURE = ${JSON.stringify(fixtureText)};`);
+  return [...parts, ...glues.map((g) => fs.readFileSync(path.join(__dirname, g), "utf8").replace(/\r\n/g, "\n"))].join("\n");
+}
+const CAPTURE_URL = "__N8N_BASE_URL__/webhook/inbound-targeting-capture";
+const HASH = "ab".repeat(32); // stands in for the key's SHA-256, which push() pastes in place of the placeholder
+const nextIn = (w) => (n, i = 0) => (w.connections[n]?.main?.[i] || []).map((c) => c.node);
+const reachIn = (w, from) => {
+  const seen = new Set();
+  const go = (n) => { if (seen.has(n)) return; seen.add(n); for (const out of w.connections[n]?.main || []) for (const c of out) go(c.node); };
+  go(from);
+  return seen;
+};
+const isHttp = (n) => n.type === "n8n-nodes-base.httpRequest";
+// a write: any HubSpot create / update / associate, and a post of events to the capture (a list read is not)
+const isCoverageWrite = (n) => isHttp(n) && (/batch\/(create|update|associate)/.test(n.parameters.url) || (n.parameters.url === CAPTURE_URL && !/list: true/.test(n.parameters.jsonBody)));
+
+test("capture rule: stores each event once by contact id and seat, counts repeats, rejects non-demo emails, lists what it holds", () => {
+  const ev = (contact_id, seat, email = `a${contact_id}@x.coverage.example.com`, targeting = "abm;sequence;signals") => ({ contact_id, seat, email, company_id: "31", targeting, at: new Date(NOW).toISOString() });
+  const r1 = captureEvents([], { events: [ev("5", "economic_buyer"), ev("6", "compliance_owner", undefined, "signals"), ev("7", "economic_buyer", "buyer@realco-planted.com")] }, NOW);
+  assert.deepEqual([r1.status, r1.body.stored, r1.body.duplicates, r1.body.rejected, r1.held.length], [200, 2, 0, 1, 2]);
+  assert.equal(JSON.stringify(r1).includes("planted"), false, "nothing of a non-demo record is kept or echoed");
+  const r2 = captureEvents(r1.held, { events: [ev("5", "economic_buyer"), ev("5", "operational_owner")] }, NOW + 1000);
+  assert.deepEqual([r2.body.stored, r2.body.duplicates, r2.held.length], [1, 1, 3], "the repeat is counted once");
+  assert.equal(r2.held.find((e) => e.contact_id === "5" && e.seat === "economic_buyer").repeats, 1);
+  const list = captureEvents(r2.held, { list: true }, NOW);
+  assert.deepEqual([list.status, list.body.events.length, list.held.length], [200, 3, 3]);
+  assert.deepEqual(captureEvents(r2.held, { events: [{ contact_id: "x", seat: "kingmaker", email: "a@x.coverage.example.com", targeting: "abm" }] }, NOW).body.rejected, 1);
+  for (const bad of [{}, { events: "no" }, { events: Array.from({ length: 501 }, () => ev("1", "economic_buyer")) }, null]) assert.equal(captureEvents([], bad, NOW).status, 400, JSON.stringify(bad)?.slice(0, 40));
+});
+
+test("the capture workflow: webhook only, its key check, the rule file's code, nothing but the store", () => {
+  const w = wfJson("capture-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  assert.equal(w.name, "Inbound CRM: targeting capture");
+  assert.deepEqual(w.nodes.map((n) => n.name), ["Targeting event", "Capture", "Respond"]);
+  assert.deepEqual([by["Targeting event"].parameters.path, by["Targeting event"].parameters.responseMode], ["inbound-targeting-capture", "responseNode"]);
+  assert.ok(!w.nodes.some((n) => n.type === "n8n-nodes-base.scheduleTrigger" || isHttp(n)), "no schedule, no outbound call");
+  assert.equal(by.Capture.parameters.jsCode, coverageCode(["capture_glue.js"], false));
+  const run = (code, req, data) => new Function("$", "$getWorkflowStaticData", code)((n) => ({ first: () => ({ json: req }) }), () => data)[0].json;
+  const code = by.Capture.parameters.jsCode;
+  const data = {};
+  const body = { events: [{ contact_id: "5", seat: "economic_buyer", email: "a@x.coverage.example.com", company_id: "31", targeting: "signals", at: "t" }] };
+  assert.equal(run(code, { headers: { "x-capture-key": "__KEY_SHA256__" }, body }, data).status, 401, "an export never deployed lets nothing in");
+  const live = code.replaceAll("__KEY_SHA256__", HASH);
+  assert.equal(run(live, { headers: {}, body }, data).status, 401);
+  assert.equal(run(live, { headers: { "x-capture-key": "cd".repeat(32) }, body }, data).status, 401);
+  assert.deepEqual(data, {}, "a refused call stores nothing");
+  const ok = run(live, { headers: { "x-capture-key": HASH }, body }, data);
+  assert.deepEqual([ok.status, ok.body.stored, data.events.length], [200, 1, 1]);
+  const again = run(live, { headers: { "x-capture-key": HASH }, body }, data);
+  assert.deepEqual([again.body.stored, again.body.duplicates, data.events.length], [0, 1, 1]);
+  assert.match(by.Respond.parameters.options.responseCode, /\$json\.status/);
+});
+
+test("the coverage workflow: this folder's code, 04:00 schedule plus a test webhook, HubSpot and the capture only, writes behind write gates", () => {
+  const w = wfJson("coverage-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextIn(w);
+  assert.equal(w.name, "Inbound CRM: account coverage");
+  assert.equal(by.Plan.parameters.jsCode, coverageCode(["coverage_reads_glue.js", "coverage_glue.js"]), "run python3 deploy.py --export");
+  for (const n of ["Run settings", "Target ids", "Contact reads"]) assert.ok(by[n].parameters.jsCode.startsWith(coverageCode()), n);
+  assert.deepEqual(by["Every night"].parameters.rule.interval[0], { field: "days", daysInterval: 1, triggerAtHour: 4 });
+  assert.deepEqual([by["Test run"].parameters.path, by["Test run"].parameters.responseMode], ["inbound-coverage-test", "lastNode"]);
+  for (const n of w.nodes.filter(isHttp)) {
+    if (n.credentials) assert.match(n.parameters.url, /^=?(\{\{ ')?https:\/\/api\.hubapi\.com\//, n.name);
+    else {
+      assert.equal(n.parameters.url, CAPTURE_URL, n.name);
+      assert.deepEqual(n.parameters.headerParameters.parameters, [{ name: "x-capture-key", value: "__KEY_SHA256__" }]);
+    }
+  }
+  const writers = w.nodes.filter(isCoverageWrite).map((n) => n.name).sort();
+  assert.deepEqual(writers, ["Associate companies", "Create contacts", "Post events", "Update companies", "Update contacts", "Write targeting"]);
+  const gates = { "Updates?": "Update batches", "Creates?": "Create contacts", "Post events?": "Post events", "Targeting?": "Targeting batches", "Company updates?": "Company batches" };
+  for (const [gate, first] of Object.entries(gates)) {
+    assert.deepEqual(next(gate), [first], gate);
+    assert.match(JSON.stringify(by[gate].parameters), /\$\(\\"Plan\\"\)\.first\(\)\.json\.write &&/, gate);
+  }
+  // every write sits behind one of those gates' true side
+  const gated = new Set(Object.values(gates).flatMap((f) => [...reachIn(w, f)]));
+  for (const n of writers) assert.ok(gated.has(n), n);
+  // nothing before Plan writes
+  const beforePlan = [...reachIn(w, "Run settings")].filter((n) => !reachIn(w, "Plan").has(n));
+  assert.equal(beforePlan.some((n) => isCoverageWrite(by[n])), false);
+  assert.ok(beforePlan.includes("Read captured") && beforePlan.includes("Read contacts"));
+  // the order: creates and their company links, contact updates, the event post, then targeting, then the company requests.
+  // An IF right before an HTTP node must hand it one item (n8n runs an HTTP node once per item)
+  assert.deepEqual(next("Plan"), ["Creates?"]);
+  assert.deepEqual(next("Events"), ["Post events?"]);
+  assert.deepEqual(next("Create contacts"), ["Link created"]);
+  assert.deepEqual(next("Link created"), ["Associate companies"]);
+  assert.ok(reachIn(w, "Associate companies").has("Post events"));
+  assert.ok(reachIn(w, "Post events").has("Write targeting"));
+  assert.ok(!reachIn(w, "Write targeting").has("Post events"));
+  assert.ok(reachIn(w, "Write targeting").has("Update companies"));
+  assert.match(by["Associate companies"].parameters.url, /associations\/companies\/contacts\/batch\/associate\/default$/, "company first, then the contact");
+  assert.match(by["Contact reads"].parameters.jsCode, /idProperty: 'email'/, "every email the provider returns is looked up, wherever that contact sits");
+});
+
+// ---- the coverage workflow run node by node on the fixture world, as n8n would run it ----
+function fakeDollar(outputs) {
+  return (name) => ({
+    isExecuted: name in outputs,
+    first: () => { if (!(name in outputs)) throw new Error(`node ${name} did not run`); return { json: [].concat(outputs[name])[0] }; },
+    all: () => [].concat(outputs[name] || []).map((json) => ({ json })),
+  });
+}
+const evalExpr = (expr, outputs, $json) => new Function("$", "$json", `return (${expr.replace(/^=\{\{/, "").replace(/\}\}$/, "")});`)(fakeDollar(outputs), $json);
+// HubSpot and the capture, as fakes over a world; `sent` keeps every write call's body
+function fakeServices(w, opts = {}) {
+  const sent = [];
+  let nextId = 7000;
+  const byEmail = (e) => w.contacts.find((c) => c.properties.email.toLowerCase() === e);
+  return {
+    sent,
+    "Read captured": () => ({ statusCode: 200, body: { status: 200, events: w.captured } }),
+    "Find target accounts": () => ({ statusCode: 200, body: { total: w.companies.length, results: w.companies.filter((c) => c.properties.abm_target === "true") } }),
+    "Contacts of targets": (items) => {
+      const ids = items[0].__in.map(String);
+      return { statusCode: 200, body: { results: ids.filter((id) => (w.companyContacts[id] || []).length).map((id) => ({ from: { id }, to: w.companyContacts[id].map((t) => ({ toObjectId: Number(t) })) })) } };
+    },
+    "Read contacts": (items) => items.map((b) => {
+      const found = b.idProperty === "email" ? b.inputs.map((i) => byEmail(i.id)).filter(Boolean) : b.inputs.map((i) => w.contacts.find((c) => c.id === i.id)).filter(Boolean);
+      return { statusCode: found.length === b.inputs.length ? 200 : 207, body: { results: found } };
+    }),
+    "Update contacts": (items) => items.map((it) => (sent.push(["Update contacts", it.inputs]), { status: "COMPLETE", results: it.inputs })),
+    "Create contacts": (items) => items.map((it) => {
+      sent.push(["Create contacts", it.inputs]);
+      return { status: "COMPLETE", results: it.inputs.map((x) => ({ id: String(nextId++), properties: { email: x.properties.email } })) };
+    }),
+    "Associate companies": (items) => (sent.push(["Associate companies", items[0].inputs]), { status: "COMPLETE" }),
+    "Post events": (items) => (sent.push(["Post events", items[0].events]), opts.postFails ? { statusCode: 500, body: {} } : { statusCode: 200, body: { status: 200, stored: items[0].events.length } }),
+    "Write targeting": (items) => items.map((it) => (sent.push(["Write targeting", it.inputs]), { status: "COMPLETE" })),
+    "Update companies": (items) => items.map((it) => (sent.push(["Update companies", it.inputs]), { status: "COMPLETE" })),
+  };
+}
+// the items an HTTP node gets: the previous node's output (each item's json), and what its jsonBody expression evaluates to
+function runWorkflow(w, settingsBody, world, opts = {}) {
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const svc = fakeServices(world, opts);
+  const outputs = { "Test run": { body: settingsBody } };
+  const order = [];
+  let prev = "Test run";
+  let queue = nextIn(w)("Test run");
+  while (queue.length) {
+    const name = queue.shift();
+    const n = by[name];
+    order.push(name);
+    let branch = 0;
+    if (n.type === "n8n-nodes-base.code") {
+      outputs[name] = new Function("$", n.parameters.jsCode.replaceAll("Date.now()", String(opts.clock ?? NOW)))(fakeDollar(outputs)).map((i) => i.json);
+    } else if (n.type === "n8n-nodes-base.if") {
+      branch = evalExpr(n.parameters.conditions.conditions[0].leftValue, outputs, [].concat(outputs[prev])[0]) ? 0 : 1;
+    } else if (isHttp(n)) {
+      const inItems = [].concat(outputs[prev]);
+      const items = inItems.map((json) => (n.parameters.jsonBody ? JSON.parse(evalExpr(n.parameters.jsonBody, outputs, json)) : json));
+      if (name === "Contacts of targets") items[0].__in = items[0].inputs.map((i) => i.id);
+      if (!svc[name]) throw new Error(`no fake for ${name}`);
+      outputs[name] = svc[name](items);
+    }
+    prev = name;
+    queue = nextIn(w)(name, branch);
+  }
+  return { order, outputs, sent: svc.sent, summary: [].concat(outputs.Summary)[0] };
+}
+
+test("run 1 on the fixture world, node by node: creates, then company links, then one event post, then targeting; ids filled in", () => {
+  const w = wfJson("coverage-workflow.json");
+  const world = seededWorld();
+  const r = runWorkflow(w, {}, world);
+  const direct = planCoverage({ ...world, provider: coverageProvider(fixtureText), now: NOW });
+  const plan = r.outputs.Plan[0];
+  assert.deepEqual([plan.counts, plan.write], [direct.counts, true], "the Plan node plans exactly what planCoverage does");
+  const step = (k) => r.sent.findIndex(([n]) => n === k);
+  assert.ok(step("Create contacts") < step("Associate companies") && step("Associate companies") < step("Post events") && step("Post events") < step("Write targeting"));
+  assert.ok(step("Update contacts") > -1 && step("Update contacts") < step("Post events"));
+  assert.equal(r.sent.filter(([n]) => n === "Create contacts").length, 1, "one create call");
+  const created = r.sent.find(([n]) => n === "Create contacts")[1];
+  assert.equal(created.length, direct.creates.length);
+  assert.ok(created.every((c) => c.properties.buying_role_source === "enrichment" && !("targeting" in c.properties)), "targeting is not written with the create");
+  const links = r.sent.find(([n]) => n === "Associate companies")[1];
+  assert.deepEqual(links.map((l) => l.from.id).sort(), direct.creates.map((c) => c.company_id).sort(), "from the existing company to the new contact");
+  const events = r.sent.find(([n]) => n === "Post events")[1];
+  assert.equal(events.length, direct.events.length);
+  assert.ok(events.every((e) => /^\d+$/.test(String(e.contact_id))), "a created contact's events carry its new id");
+  const targeting = r.sent.filter(([n]) => n === "Write targeting").flatMap(([, x]) => x);
+  assert.equal(targeting.length, direct.creates.filter((c) => c.targeting).length + direct.updates.filter((u) => u.targeting).length);
+  assert.ok(targeting.every((t) => /^\d+$/.test(t.id) && "targeting" in t.properties));
+  assert.equal(r.summary.wrote.targeting_written, targeting.length);
+  assert.ok(r.order.includes("Summary"));
+});
+
+test("a dry run reaches no write node; a failed event post writes no targeting", () => {
+  const w = wfJson("coverage-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const dry = runWorkflow(w, { dry_run: true }, seededWorld());
+  assert.deepEqual(dry.sent, []);
+  assert.equal(dry.order.some((n) => isCoverageWrite(by[n])), false);
+  assert.equal(dry.summary.write, false);
+  assert.ok(dry.summary.counts.creates > 0, "it still says what it would do");
+  const failed = runWorkflow(w, {}, seededWorld(), { postFails: true });
+  assert.ok(failed.sent.some(([n]) => n === "Post events"));
+  assert.equal(failed.sent.some(([n]) => n === "Write targeting"), false);
+  assert.equal(failed.summary.wrote.events_posted, false);
+  assert.equal(failed.summary.wrote.targeting_written, 0);
+});
+
+test("the read chain looks up every email the provider returns: a contact that exists anywhere is never created again", () => {
+  const w = wfJson("coverage-workflow.json");
+  const world = seededWorld();
+  // dorrit already exists in the portal, linked to no target account
+  world.contacts.push({ id: "3999", properties: { email: "dorrit@quarlton.committee.example.com", firstname: "Dorrit", lastname: "Halloway", jobtitle: "VP Finance" } });
+  const r = runWorkflow(w, { dry_run: true }, world);
+  const asked = r.outputs["Contact reads"].filter((x) => x.body.idProperty === "email").flatMap((x) => x.body.inputs.map((i) => i.id));
+  const fx = coverageProvider(fixtureText);
+  for (const d of COVERAGE_DOMAINS) for (const p of fx.findPeople(d, NOW)) assert.ok(asked.includes(p.email), p.email);
+  assert.ok(!r.summary.creates.some((c) => c.email.startsWith("dorrit@")));
+  assert.equal(r.summary.counts.creates, 9);
+  // a real company marked as a target account: its people are never asked for
+  world.companies.push({ id: "99", properties: { domain: "realco-planted.com", name: "x", numberofemployees: "900", abm_target: "true" } });
+  world.companyContacts["99"] = ["3998"];
+  world.contacts.push({ id: "3998", properties: { email: "buyer@realco-planted.com", jobtitle: "Chief Financial Officer" } });
+  const q = runWorkflow(w, { dry_run: true }, world);
+  assert.ok(!q.outputs["Contacts of targets"].body.results.some((x) => x.from.id === "99"), "not even its links are read");
+  assert.equal(q.summary.skipped.non_demo_companies, 1);
+  assert.equal(JSON.stringify(q.summary.stored).includes("planted"), false);
+});
+
+test("run 2 through the workflow writes nothing; { now } moves the clock", () => {
+  const w = wfJson("coverage-workflow.json");
+  const world = applyCoverage(seededWorld(), planCoverage({ ...seededWorld(), provider: coverageProvider(fixtureText), now: NOW }));
+  const r2 = runWorkflow(w, {}, world, { clock: NOW + 3600e3 });
+  assert.deepEqual(r2.sent, []);
+  assert.equal(r2.summary.counts.changes, 0);
+  const later = runWorkflow(w, { dry_run: true, now: LATER }, world);
+  assert.equal(later.summary.now, new Date(LATER).toISOString());
+  assert.ok(later.summary.counts.rechecked > 0 && later.summary.counts.left_people === 1);
+});

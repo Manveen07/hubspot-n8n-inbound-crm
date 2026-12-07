@@ -1,13 +1,15 @@
-"""Builds the 9 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report, outbound reply
-hand-off, buying committee) from this folder and pushes them through n8n's API.
+"""Builds the 11 n8n workflows (routing, setup, reset, SLA watchdog, rep decision, data hygiene, funnel report, outbound reply
+hand-off, buying committee, account coverage, targeting capture) from this folder and pushes them through n8n's API.
 
 Source of truth: route.js + glue.js (the routing code), sla.js + sla_glue.js (the watchdog code),
 decision.js + decision_glue.js (the rep decision code), hygiene.js + hygiene_glue.js (the nightly hygiene code),
 funnel.js + funnel_glue.js (the weekly funnel report), handoff.js + handoff_glue.js (the outbound reply hand-off),
-committee.js + committee_*glue.js (the buying committee, its rep override and report section) and the node lists below. Never edit the workflows in the n8n UI;
+committee.js + committee_*glue.js (the buying committee, its rep override and report section), coverage.js + seats.json +
+coverage_provider.js + people-fixture.csv + coverage_*glue.js / capture_glue.js (account coverage and the targeting capture) and
+the node lists below. Never edit the workflows in the n8n UI;
 change this file, run it, and commit. It re-reads each workflow after the push and checks the live code matches.
 Reads everything instance-specific from .env (never printed; key names in .env.example): N8N_URL, N8N_API_KEY,
-the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 9 workflow ids.
+the HubSpot credential (N8N_HUBSPOT_CRED_ID / N8N_HUBSPOT_CRED_NAME), the webhook key and the 11 workflow ids.
 Where .env is: $INBOUND_ENV_FILE, else .env in this folder, else ../../.env. Run: python3 deploy.py
 A workflow id missing from .env: this file creates that workflow (inactive), prints the id to add, and stops.
 python3 deploy.py --export: offline, rebuilds every *-workflow.json export from this folder; never reads .env or calls n8n.
@@ -25,9 +27,10 @@ HERE = Path(__file__).resolve().parent
 # --export builds the exports offline: env() and call() refuse to run, cred() returns the placeholder
 OFFLINE = "--export" in sys.argv
 # .env key per workflow. The schedules of the watchdog (feature 5, hourly), hygiene (feature 7, nightly), funnel
-# report (feature 8, weekly) and buying committee (feature 10, nightly) stay OFF: this file never activates them, it is the owner's call; they run as manual
-# executions through n8n's MCP server. Rep decision (feature 6) and the outbound reply hand-off are webhook only, no
-# schedule, so they are kept ACTIVE (a webhook listens only on an active workflow).
+# report (feature 8, weekly), buying committee (feature 10, nightly) and account coverage (feature 11, nightly) stay OFF: this file never
+# activates them, it is the owner's call; they run as manual executions through n8n's MCP server. Rep decision (feature 6), the
+# outbound reply hand-off and the targeting capture (feature 11) are webhook only, no schedule, so they are kept ACTIVE (a
+# webhook listens only on an active workflow).
 ID_KEYS = {
     "ROUTING_ID": "INBOUND_WF_ROUTING_ID",
     "SETUP_ID": "INBOUND_WF_SETUP_ID",
@@ -38,6 +41,8 @@ ID_KEYS = {
     "FUNNEL_ID": "INBOUND_WF_FUNNEL_ID",
     "HANDOFF_ID": "INBOUND_WF_HANDOFF_ID",
     "COMMITTEE_ID": "INBOUND_WF_COMMITTEE_ID",
+    "COVERAGE_ID": "INBOUND_WF_COVERAGE_ID",
+    "CAPTURE_ID": "INBOUND_WF_CAPTURE_ID",
 }
 FOLDER = "Inbound routing (portfolio demo)"
 # the exported *-workflow.json files carry this instead of the real credential, so they hold nothing instance-specific
@@ -3332,6 +3337,292 @@ def handoff_nodes() -> tuple[list[dict], list]:
     return [n | {"position": pos} for n, pos in nodes], edges
 
 
+# ---------- feature 11: account coverage (10th workflow) and the targeting capture (11th) ----------
+# Nightly schedule (left OFF, 04:00, after the committee job) + a test webhook run only as a manual execution while the
+# workflow is inactive. Test body: {} runs now, { dry_run: true } plans and returns the read-back without writing, { now }
+# moves the clock. Reads: what the capture holds, the target accounts (one search), their contacts, and every contact whose
+# email the people provider returns (by email, wherever it sits: an existing contact is never created twice). Writes, each
+# behind a write gate: new contacts, then their company links (the company exists first, so HubSpot makes no second one),
+# contact updates, one post of the targeting events to the capture, then targeting (only after the post went through),
+# then the AE requests that were filled.
+def coverage_code(*glues: str, provider: bool = True) -> str:
+    """hygiene.js's and committee.js's rules, the seats, coverage.js, the fixture provider and its CSV, then the glue files."""
+    pure = lambda f: (HERE / f).read_text(encoding="utf-8").replace("\r\n", "\n").split("\nif (typeof module")[0]  # noqa: E731
+    seats = json.dumps(json.loads((HERE / "seats.json").read_text(encoding="utf-8")), separators=(",", ":"))
+    parts = [pure("hygiene.js"), pure("committee.js"), f"const COVERAGE_SEATS = {seats};", pure("coverage.js")]
+    if provider:  # a real provider replaces coverage_provider.js and this CSV
+        fixture = (HERE / "people-fixture.csv").read_text(encoding="utf-8").replace("\r\n", "\n")
+        parts += [pure("coverage_provider.js"), f"const COVERAGE_FIXTURE = {json.dumps(fixture)};"]
+    return "\n".join(parts + [(HERE / g).read_text(encoding="utf-8").replace("\r\n", "\n") for g in glues])
+
+
+CAPTURE_PATH = "inbound-targeting-capture"
+# the coverage job calls the capture on this n8n instance: push() pastes N8N_URL over the placeholder, the export keeps it
+BASE_PLACEHOLDER = "__N8N_BASE_URL__"
+CAPTURE_URL = f"{BASE_PLACEHOLDER}/webhook/{CAPTURE_PATH}"
+COVERAGE_CONTACT_PROPS = [
+    "email",
+    "firstname",
+    "lastname",
+    "jobtitle",
+    "createdate",
+    "hs_buying_role",
+    "buying_role_source",
+    "committee_seat",
+    "committee_seat_source",
+    "email_status",
+    "email_checked_at",
+    "reports_to_email",
+    "job_change",
+    "former_seat",
+    "targeting",
+    "targeting_event_at",
+]
+COVERAGE_COMPANY_PROPS = ["domain", "name", "numberofemployees", "account_queue", "coverage_requested", TARGET_FIELD]
+TARGET_SEARCH = j(
+    f'{{ filterGroups: [{{ filters: [{{ propertyName: "{TARGET_FIELD}", operator: "EQ", value: "true" }}] }}],'
+    f" properties: {json.dumps(COVERAGE_COMPANY_PROPS)}, sorts: [{{ propertyName: \"createdate\", direction: \"ASCENDING\" }}], limit: 100 }}"
+)
+CVPLAN = '$("Plan").first().json'
+
+COVERAGE_SETTINGS_JS = """
+const body = $('Test run').isExecuted ? ($('Test run').first().json.body || {}) : {};
+return [{ json: coverageSettings(body, Date.now()) }];
+"""
+
+# never throws: a failed search is passed on as `error`, and coverageReads() throws it before anything is written
+TARGET_IDS_JS = """
+const r = $('Find target accounts').first().json;
+if (r.statusCode !== 200) return [{ json: { error: `Find target accounts: HubSpot answered ${r.statusCode}`, companies: [], ids: [], total: 0, truncated: false } }];
+const b = r.body || {};
+const dom = (c) => String((c.properties || {}).domain || '').trim().toLowerCase().replace(/^www\\./, '');
+// a real company marked as a target account keeps only its id, domain and flag: nothing else about it goes further
+const companies = (b.results || []).map((c) => (isDemoDomain(dom(c))
+  ? { id: String(c.id), properties: c.properties || {} }
+  : { id: String(c.id), properties: { domain: dom(c), __TARGET__: 'true' } }));
+const ids = companies.filter((c) => isDemoDomain(dom(c))).map((c) => c.id);
+return [{ json: { companies, ids, total: Number(b.total || 0), truncated: Number(b.total || 0) > companies.length } }];
+""".replace("__TARGET__", TARGET_FIELD)
+
+# the contacts to read: those linked to a demo target account (by id), and every demo email the provider returns for those
+# accounts today (by email), so a contact that exists anywhere blocks a create
+CONTACT_READS_JS = """
+try {
+const run = $('Run settings').first().json;
+const t = $('Target ids').first().json;
+const r = $('Contacts of targets').first().json;
+if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`Contacts of targets: HubSpot answered ${r.statusCode}`);
+const ids = [...new Set(((r.body || {}).results || []).flatMap((x) => (x.to || []).map((y) => String(y.toObjectId))))];
+const provider = coverageProvider(COVERAGE_FIXTURE);
+const dom = (c) => String((c.properties || {}).domain || '').trim().toLowerCase().replace(/^www\\./, '');
+const emails = [...new Set(t.companies.filter((c) => t.ids.includes(c.id)).flatMap((c) => provider.findPeople(dom(c), run.now))
+  .map((p) => String(p.email || '').trim().toLowerCase()).filter((e) => isDemoEmail(e)))].sort();
+const chunk = (xs) => Array.from({ length: Math.ceil(xs.length / 100) }, (_, i) => xs.slice(i * 100, i * 100 + 100));
+const items = [
+  ...chunk(ids).map((part) => ({ body: { properties: __PROPS__, inputs: part.map((id) => ({ id })) } })),
+  ...chunk(emails).map((part) => ({ body: { properties: __PROPS__, idProperty: 'email', inputs: part.map((id) => ({ id })) } })),
+];
+return (items.length ? items : [{ body: { properties: [], inputs: [] } }]).map((json) => ({ json }));
+} catch (e) {
+  return [{ json: { error: String(e.message), body: { properties: [], inputs: [] } } }];
+}
+""".replace("__PROPS__", json.dumps(COVERAGE_CONTACT_PROPS))
+
+# the created contacts' ids, by email; a create that came back short stops the run before anything is linked or posted
+LINK_CREATED_JS = """
+const p = $('Plan').first().json;
+const made = $('Create contacts').all().flatMap((i) => i.json.results || []);
+const ids = Object.fromEntries(made.map((c) => [String((c.properties || {}).email || '').toLowerCase(), String(c.id)]));
+const missing = p.creates.filter((c) => !ids[c.email]).length;
+if (missing) throw new Error(`Create contacts: no id came back for ${missing} of ${p.creates.length} contacts; nothing linked`);
+return [{ json: { ids, inputs: p.creates.map((c) => ({ from: { id: c.company_id }, to: { id: ids[c.email] } })) } }];
+"""
+
+UPDATE_BATCHES_JS = """
+return $('Plan').first().json.update_batches.map((inputs) => ({ json: { inputs } }));
+"""
+
+# a created contact's events get its new id here (the plan could not know it)
+EVENTS_JS = """
+const p = $('Plan').first().json;
+const ids = $('Link created').isExecuted ? $('Link created').first().json.ids : {};
+const events = [
+  ...p.creates.flatMap((c) => c.events.map((e) => ({ ...e, contact_id: ids[c.email] || null }))),
+  ...p.updates.flatMap((u) => u.events),
+];
+return [{ json: { events } }];
+"""
+
+# targeting is written only after its events are in: a failed post writes none (the next run posts again; the capture dedupes)
+TARGETING_WRITES_JS = """
+const p = $('Plan').first().json;
+const ev = $('Events').first().json.events;
+const post = $('Post events').isExecuted ? $('Post events').first().json : null;
+const posted = ev.length === 0 || Boolean(post && post.statusCode === 200);
+const ids = $('Link created').isExecuted ? $('Link created').first().json.ids : {};
+const inputs = !posted ? [] : [
+  ...p.creates.filter((c) => c.targeting).map((c) => ({ id: ids[c.email], properties: c.targeting })),
+  ...p.updates.filter((u) => u.targeting).map((u) => ({ id: u.id, properties: u.targeting })),
+].filter((x) => x.id);
+const batches = Array.from({ length: Math.ceil(inputs.length / 100) }, (_, i) => inputs.slice(i * 100, i * 100 + 100));
+return [{ json: { posted, post_status: post ? post.statusCode : null, batches } }];
+"""
+
+TARGETING_BATCHES_JS = """
+return $('Targeting writes').first().json.batches.map((inputs) => ({ json: { inputs } }));
+"""
+
+COMPANY_BATCHES_JS = """
+return $('Plan').first().json.company_batches.map((inputs) => ({ json: { inputs } }));
+"""
+
+COVERAGE_SUMMARY_JS = """
+const p = $('Plan').first().json;
+const ran = (n) => $(n).isExecuted;
+const t = $('Targeting writes').first().json;
+return [{ json: { ...p, wrote: {
+  contacts_created: ran('Link created') ? Object.values($('Link created').first().json.ids) : [],
+  contacts_updated: ran('Update contacts') ? p.update_batches.flat().map((u) => u.id) : [],
+  events_posted: ran('Post events') ? $('Post events').first().json.statusCode === 200 : false,
+  post_status: t.post_status,
+  targeting_written: ran('Write targeting') ? t.batches.flat().length : 0,
+  companies_updated: ran('Update companies') ? p.company_updates.map((u) => u.id) : [],
+} } }];
+"""
+
+
+def capture_call(name: str, body: str) -> dict:
+    """A POST to the targeting capture workflow's webhook (not HubSpot: no credential), never erroring."""
+    return {
+        "name": name,
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "parameters": {
+            "method": "POST",
+            "url": CAPTURE_URL,
+            "sendHeaders": True,
+            "headerParameters": {"parameters": [{"name": "x-capture-key", "value": KEY_PLACEHOLDER}]},
+            "sendBody": True,
+            "contentType": "json",
+            "specifyBody": "json",
+            "jsonBody": body,
+            "options": {"response": {"response": {"neverError": True, "fullResponse": True}}},
+        },
+    }
+
+
+def coverage_nodes() -> tuple[list[dict], list]:
+    rules = coverage_code()
+    gate = lambda name, cond: if_true(name, f"={{{{ {CVPLAN}.write && {cond} }}}}")  # noqa: E731
+    batch_update = lambda name, obj: hubspot(  # noqa: E731
+        name, "POST", f"{API}/crm/v3/objects/{obj}/batch/update", j("{ inputs: $json.inputs }")
+    )
+    nodes = [
+        (
+            {
+                "name": "Every night",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
+                "parameters": {"rule": {"interval": [{"field": "days", "daysInterval": 1, "triggerAtHour": 4}]}},
+            },
+            [0, 100],
+        ),
+        (
+            {
+                "name": "Test run",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {"httpMethod": "POST", "path": "inbound-coverage-test", "responseMode": "lastNode", "options": {}},
+            },
+            [0, 300],
+        ),
+        (code("Run settings", rules + COVERAGE_SETTINGS_JS), [220, 200]),
+        # reads
+        (capture_call("Read captured", j("{ list: true }")), [440, 200]),
+        (hubspot("Find target accounts", "POST", f"{API}/crm/v3/objects/companies/search", TARGET_SEARCH, never_error=True), [660, 200]),
+        (code("Target ids", rules + TARGET_IDS_JS), [880, 200]),
+        (if_true("Any targets?", "={{ $json.ids.length > 0 }}"), [1100, 200]),
+        (
+            hubspot("Contacts of targets", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/read",
+                    j('{ inputs: $("Target ids").first().json.ids.map(id => ({ id })) }'), never_error=True),
+            [1320, 100],
+        ),
+        (code("Contact reads", rules + CONTACT_READS_JS), [1540, 100]),
+        (
+            hubspot("Read contacts", "POST", f"{API}/crm/v3/objects/contacts/batch/read", j("$json.body"),
+                    never_error=True, pace_ms=150),
+            [1760, 100],
+        ),
+        (code("Plan", coverage_code("coverage_reads_glue.js", "coverage_glue.js")), [1980, 200]),
+        # writes. An IF in front of an HTTP node gets one item (else the call would run once per item): creates come first
+        (gate("Creates?", f"{CVPLAN}.creates.length > 0"), [2200, 200]),
+        (
+            hubspot("Create contacts", "POST", f"{API}/crm/v3/objects/contacts/batch/create",
+                    j(f"{{ inputs: {CVPLAN}.create_batches[0] }}")),
+            [2420, 100],
+        ),
+        (code("Link created", LINK_CREATED_JS), [2640, 100]),
+        (
+            hubspot("Associate companies", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/associate/default",
+                    j("{ inputs: $json.inputs }")),
+            [2860, 100],
+        ),
+        (gate("Updates?", f"{CVPLAN}.update_batches.length > 0"), [3080, 200]),
+        (code("Update batches", UPDATE_BATCHES_JS), [3300, 100]),
+        (batch_update("Update contacts", "contacts"), [3520, 100]),
+        (code("Events", EVENTS_JS), [3740, 200]),
+        (gate("Post events?", '$("Events").first().json.events.length > 0'), [3960, 200]),
+        (capture_call("Post events", j('{ events: $("Events").first().json.events }')), [4180, 100]),
+        (code("Targeting writes", TARGETING_WRITES_JS), [4400, 200]),
+        (gate("Targeting?", '$("Targeting writes").first().json.batches.length > 0'), [4620, 200]),
+        (code("Targeting batches", TARGETING_BATCHES_JS), [4840, 100]),
+        (batch_update("Write targeting", "contacts"), [5060, 100]),
+        (gate("Company updates?", f"{CVPLAN}.company_batches.length > 0"), [5280, 200]),
+        (code("Company batches", COMPANY_BATCHES_JS), [5500, 100]),
+        (batch_update("Update companies", "companies"), [5720, 100]),
+        (code("Summary", COVERAGE_SUMMARY_JS), [5940, 200]),
+    ]
+    chain = lambda *ns: [(a, 0, b) for a, b in zip(ns, ns[1:])]  # noqa: E731
+    edges = [
+        ("Every night", 0, "Run settings"),
+        ("Test run", 0, "Run settings"),
+        *chain("Run settings", "Read captured", "Find target accounts", "Target ids", "Any targets?"),
+        *chain("Any targets?", "Contacts of targets", "Contact reads", "Read contacts", "Plan"),
+        ("Any targets?", 1, "Plan"),
+        *chain("Plan", "Creates?", "Create contacts", "Link created", "Associate companies", "Updates?"),
+        ("Creates?", 1, "Updates?"),
+        *chain("Updates?", "Update batches", "Update contacts", "Events"),
+        ("Updates?", 1, "Events"),
+        *chain("Events", "Post events?", "Post events", "Targeting writes"),
+        ("Post events?", 1, "Targeting writes"),
+        *chain("Targeting writes", "Targeting?", "Targeting batches", "Write targeting", "Company updates?"),
+        ("Targeting?", 1, "Company updates?"),
+        *chain("Company updates?", "Company batches", "Update companies", "Summary"),
+        ("Company updates?", 1, "Summary"),
+    ]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
+# the 11th workflow: the outbound tool's webhook, as a stand-in that stores each targeting event once (contact id + seat).
+# POST /webhook/inbound-targeting-capture { events: [...] } or { list: true }, header x-capture-key. Webhook only: kept ACTIVE.
+def capture_nodes() -> tuple[list[dict], list]:
+    nodes = [
+        (
+            {
+                "name": "Targeting event",
+                "type": "n8n-nodes-base.webhook",
+                "typeVersion": 2.2,
+                "parameters": {"httpMethod": "POST", "path": CAPTURE_PATH, "responseMode": "responseNode", "options": {}},
+            },
+            [0, 0],
+        ),
+        (code("Capture", coverage_code("capture_glue.js", provider=False)), [220, 0]),
+        (respond("Respond", j("$json.body"), "={{ $json.status }}"), [440, 0]),
+    ]
+    edges = [("Targeting event", 0, "Capture"), ("Capture", 0, "Respond")]
+    return [n | {"position": pos} for n, pos in nodes], edges
+
+
 def connections(edges: list[tuple[str, int, str]]) -> dict:
     out: dict = {}
     for src, idx, dst in edges:
@@ -3352,8 +3643,8 @@ EXPORT_NODE_KEYS = (
 )
 
 
-def export_copy(back: dict, secret_hash: str) -> str:
-    """The workflow as committed: no node ids, webhook ids or real credential, and a placeholder for the key hash."""
+def export_copy(back: dict, secret_hash: str, base: str) -> str:
+    """The workflow as committed: no node ids, webhook ids or real credential, and placeholders for the key hash and n8n URL."""
     real = cred()["hubspotAppToken"]
     nodes = []
     for n in back["nodes"]:
@@ -3370,8 +3661,8 @@ def export_copy(back: dict, secret_hash: str) -> str:
         },
         indent=1,
         ensure_ascii=False,
-    ).replace(secret_hash, KEY_PLACEHOLDER)
-    assert secret_hash not in exported
+    ).replace(secret_hash, KEY_PLACEHOLDER).replace(base, BASE_PLACEHOLDER)
+    assert secret_hash not in exported and base not in exported
     assert real["id"] not in exported and real["name"] not in exported, (
         "the real credential would be exported"
     )
@@ -3382,11 +3673,11 @@ def export_copy(back: dict, secret_hash: str) -> str:
 def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
     wf_id = workflow_id(kind)
     secret_hash = key_hash()
-    for n in nodes:
-        if n["name"] == "Check key":
-            n["parameters"]["jsCode"] = n["parameters"]["jsCode"].replace(
-                KEY_PLACEHOLDER, secret_hash
-            )
+    base = env()["N8N_URL"].rstrip("/")
+    for n in nodes:  # Check key (and the capture's key check and callers) hold the hash; the capture callers hold the base URL
+        n["parameters"] = json.loads(
+            json.dumps(n["parameters"]).replace(KEY_PLACEHOLDER, secret_hash).replace(BASE_PLACEHOLDER, base)
+        )
     live = call("GET", f"/workflows/{wf_id}")
     old = {n["name"]: n for n in live["nodes"]}
     for n in nodes:  # keep node ids (and the webhook's id, so its URL stays the same)
@@ -3407,6 +3698,7 @@ def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
     if kind in (
         "DECISION_ID",
         "HANDOFF_ID",
+        "CAPTURE_ID",
     ):  # webhook only: active is safe because nothing runs it on a clock
         assert not any("scheduleTrigger" in n["type"] for n in back["nodes"]), (
             f"{back['name']} must not have a schedule"
@@ -3431,6 +3723,10 @@ def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
         assert back["active"] is False, (
             "buying committee workflow is active: its nightly schedule would run"
         )
+    if kind == "COVERAGE_ID":  # and for the nightly account-coverage schedule
+        assert back["active"] is False, (
+            "account coverage workflow is active: its nightly schedule would run"
+        )
     if kind == "HYGIENE_ID":  # same for the nightly hygiene schedule
         assert back["active"] is False, (
             "data hygiene workflow is active: its nightly schedule would run"
@@ -3440,7 +3736,7 @@ def push(kind: str, nodes: list[dict], edges: list, export: str) -> None:
         assert got["parameters"].get("jsCode") == n["parameters"].get("jsCode"), (
             f"live code differs in {n['name']}"
         )
-    (HERE / export).write_text(export_copy(back, secret_hash), encoding="utf-8")
+    (HERE / export).write_text(export_copy(back, secret_hash, base), encoding="utf-8")
     print(
         f"{back['name']}: {len(back['nodes'])} nodes pushed, live code matches, exported {export}"
     )
@@ -3509,6 +3805,18 @@ WORKFLOWS = [
         "Inbound CRM: buying committee",
         "committee_nodes",
         "committee-workflow.json",
+    ),
+    (
+        "COVERAGE_ID",
+        "Inbound CRM: account coverage",
+        "coverage_nodes",
+        "coverage-workflow.json",
+    ),
+    (
+        "CAPTURE_ID",
+        "Inbound CRM: targeting capture",
+        "capture_nodes",
+        "capture-workflow.json",
     ),
 ]
 
