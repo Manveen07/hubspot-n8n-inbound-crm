@@ -14,6 +14,9 @@ const COMMITTEE = {
   // the roles the job may guess; BLOCKER, EXECUTIVE_SPONSOR and OTHER come only from a rep
   ruleRoles: ["CHAMPION", "DECISION_MAKER", "BUDGET_HOLDER", "INFLUENCER", "END_USER", "LEGAL_AND_COMPLIANCE"],
   sources: ["title_rule", "behaviour", "rep"],
+  // roles this job never rewrites: a rep's, and those the coverage job (feature 11) wrote on contacts it created.
+  // enrichment joins `sources` when deploy.py adds it to buying_role_source's options (feature 11, Task 8).
+  protectedSources: ["rep", "enrichment"],
   // the seller sells B2B sales software: sales and revenue operations leaders decide
   buyingFunctions: ["sales", "revops-ops"],
   legal: /\b(legal|counsel|compliance|attorney|lawyer|privacy)\b/i,
@@ -99,12 +102,12 @@ function jobWrote(reason) {
 }
 
 // what one contact's roles should be. Returns { roles, source, reason, update } where update is null or the properties to write.
-// A rep's roles (source rep, or roles a person changed in HubSpot by hand) are never rewritten.
+// A rep's roles (source rep, or roles a person changed in HubSpot by hand) and the coverage job's (source enrichment) are never rewritten.
 function planContactRole(contact, dealIds = []) {
   const p = contact?.properties || {};
   const stored = parseRoles(p.hs_buying_role).join(";");
   const src = cstr(p.buying_role_source);
-  if (src === "rep") return { roles: stored ? stored.split(";") : [], source: "rep", reason: cstr(p.buying_role_reason), update: null, kept: "rep" };
+  if (COMMITTEE.protectedSources.includes(src)) return { roles: stored ? stored.split(";") : [], source: src, reason: cstr(p.buying_role_reason), update: null, kept: src };
   const wrote = jobWrote(p.buying_role_reason);
   if ((stored !== "" || wrote !== null) && wrote !== stored) {
     // a person set or changed the roles in HubSpot itself: from now on they are the rep's

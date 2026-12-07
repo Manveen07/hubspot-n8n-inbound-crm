@@ -520,3 +520,20 @@ test("the demo portal model: the four committee companies come out as planned, a
   assert.equal(x.roles["marcus@quarlton.committee.example.com"].roles, "BLOCKER", "the rep's role stands");
   assert.equal(x.roles["rhea@lumen-health.example.com"].source, "behaviour", "the agency's positive reply at Lumen Health is a champion");
 });
+
+// ---- feature 11: a contact the coverage job created (source enrichment) is protected like a rep's ----
+test("an enrichment contact on an open deal keeps its roles and source through planCommittee, and counts toward the deal's coverage", () => {
+  const w = world();
+  const reason = "Set by the coverage job: BUDGET_HOLDER;DECISION_MAKER. Found by the people provider 2026-12-07T04:00:00.000Z for economic_buyer.";
+  w.contacts.push(c("302", "fen@marrowfield.committee.example.com", "Founder", { hs_buying_role: "BUDGET_HOLDER;DECISION_MAKER", buying_role_source: "enrichment", buying_role_reason: reason }));
+  w.companyContacts[13].push("302");
+  const p = planCommittee(w);
+  assert.ok(!p.role_updates.some((u) => u.id === "302"), "never rewritten, never taken as a hand edit");
+  assert.deepEqual([rolesOf(p, "302").roles, rolesOf(p, "302").source], [["BUDGET_HOLDER", "DECISION_MAKER"], "enrichment"]);
+  assert.equal(p.counts.hand_edits, 0);
+  const d3 = byId(p)[3];
+  assert.deepEqual([d3.contacts, d3.single_threaded, d3.no_decision_maker, d3.task], [2, false, false, "not needed"], "the added founder closes Marrowfield's gaps");
+  const again = planCommittee(apply(w, p));
+  assert.ok(!again.role_updates.some((u) => u.id === "302"));
+  assert.ok(COMMITTEE.protectedSources.includes("enrichment") && COMMITTEE.protectedSources.includes("rep"));
+});
