@@ -1,0 +1,19 @@
+First Name,Last Name,Job Title,Work Email,Company Domain,Email Status,Manager Email
+Elena,Varga,VP of Sales,elena@quarlton.committee.example.com,quarlton.committee.example.com,Valid,
+Marcus,Lindqvist,Chief Financial Officer,marcus@quarlton.committee.example.com,quarlton.committee.example.com,Valid,hannah@quarlton.committee.example.com
+Hannah,Okafor,General Counsel,hannah@quarlton.committee.example.com,quarlton.committee.example.com,Valid,marcus@quarlton.committee.example.com
+Dorrit,Halloway,VP Finance,dorrit@quarlton.committee.example.com,quarlton.committee.example.com,Valid,marcus@quarlton.committee.example.com
+Ottilie,Brackwood,VP Finance,ottilie@brindlecove.committee.example.com,brindlecove.committee.example.com,Valid,caspian@brindlecove.committee.example.com
+Caspian,Rudd,Chief Revenue Officer,caspian@brindlecove.committee.example.com,brindlecove.committee.example.com,Valid,ceo@brindlecove.committee.example.com
+Wilhelmina,Strand,Head of Legal,wilhelmina@brindlecove.committee.example.com,brindlecove.committee.example.com,Valid,ottilie@brindlecove.committee.example.com
+Bram,Ellery,Founder,bram@marrowfield.committee.example.com,marrowfield.committee.example.com,Valid,
+Juno,Pratley,VP of Sales,juno@marrowfield.committee.example.com,marrowfield.committee.example.com,Unknown,bram@marrowfield.committee.example.com
+Sami,Rautio,Chief Revenue Officer,sami@tessgrove.committee.example.com,tessgrove.committee.example.com,Valid,ilse@tessgrove.committee.example.com
+Ilse,Marrick,Founder,ilse@tessgrove.committee.example.com,tessgrove.committee.example.com,Valid,
+Fennick,Oduya,General Counsel,fennick@tessgrove.committee.example.com,tessgrove.committee.example.com,Valid,ilse@tessgrove.committee.example.com
+Tobiah,Grenville,Chief Financial Officer,tobiah@ostlerby.coverage.example.com,ostlerby.coverage.example.com,Valid,
+Maren,Holtby,VP of Sales,maren@ostlerby.coverage.example.com,ostlerby.coverage.example.com,Catch-all,tobiah@ostlerby.coverage.example.com
+Rosalind,Achterberg,Chief Revenue Officer,rosalind@ostlerby.coverage.example.com,ostlerby.coverage.example.com,Valid,tobiah@ostlerby.coverage.example.com
+Edda,Kowalczyk,General Counsel,edda@ostlerby.coverage.example.com,ostlerby.coverage.example.com,Valid,tobiah@ostlerby.coverage.example.com
+Hollis,Brennand,Founder,hollis@grisholt.coverage.example.com,grisholt.coverage.example.com,Invalid,
+Petra,Vossberg,VP Revenue Operations,petra@grisholt.coverage.example.com,grisholt.coverage.example.com,Valid,

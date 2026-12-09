@@ -1424,3 +1424,28 @@ test("scope: with an allowlist only its domains and contacts emailed at them are
   assert.deepEqual(accountCoverage(real, [w.contacts.find((c) => c.id === "2601")], NOW).seats.economic_buyer.holders, [], "demo guard by default");
   assert.deepEqual(accountCoverage(real, [w.contacts.find((c) => c.id === "2601")], NOW, ["realco-planted.com"]).seats.economic_buyer.holders, ["2601"]);
 });
+
+test("a provider built from rows (a people list): person defaults to the email, domain to the email's; strict means no verdict on an unknown email", () => {
+  const rows = [{ email: "Ana@Alpha.test", firstname: "Ana", jobtitle: "CIO", email_status: "valid" }, { email: "bo@beta.test", domain: "beta.test", jobtitle: "CFO" }];
+  const px = coverageProvider(rows, { strict: true });
+  assert.deepEqual(px.findPeople("alpha.test", NOW).map((p) => [p.email, p.email_status]), [["ana@alpha.test", "valid"]]);
+  assert.equal(px.findPeople("beta.test", NOW)[0].email_status, "unknown");
+  assert.equal(px.verifyEmail("ana@alpha.test", NOW).status, "valid");
+  assert.equal(px.verifyEmail("nobody@alpha.test", NOW), null, "strict: an email the list does not hold has no verdict");
+  assert.deepEqual(px.currentCompany("ana@alpha.test", NOW), { domain: "alpha.test", email: "ana@alpha.test" });
+  assert.equal(px.currentCompany("nobody@alpha.test", NOW), null);
+  assert.equal(coverageProvider(rows).verifyEmail("nobody@alpha.test", NOW).status, "unknown", "not strict: as the fixture answers");
+});
+
+test("a recheck the provider has no verdict on writes nothing, and is counted apart from the emails rechecked", () => {
+  const w = coverageWorld();
+  const quiet = { ...provider, verifyEmail: (e, at) => (e === `sol@${D("alder")}` ? null : provider.verifyEmail(e, at)) };
+  const p = planCoverage({ ...w, provider: quiet, now: NOW });
+  const q = plan(coverageWorld());
+  assert.equal(p.counts.no_verdict, 1);
+  assert.equal(p.counts.rechecked, q.counts.rechecked - 1);
+  assert.equal(q.counts.no_verdict, 0);
+  const sol = p.updates.find((u) => u.id === "2102");
+  assert.equal(sol?.properties.email_status, undefined, "no status written");
+  assert.equal(sol?.properties.email_checked_at, undefined, "and no checked time: it was not checked");
+});

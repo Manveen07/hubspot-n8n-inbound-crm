@@ -1,0 +1,16 @@
+Record ID,First Name,Last Name,Email,Job Title,Buying Role,Buying role source,Associated Company ID
+3100,Elena,Varga,elena@quarlton.committee.example.com,VP of Sales,Decision Maker,title_rule,31
+3101,Marcus,Lindqvist,marcus@quarlton.committee.example.com,Chief Financial Officer,Blocker,rep,31
+3102,Hannah,Okafor,hannah@quarlton.committee.example.com,General Counsel,Legal and Compliance,title_rule,31
+3103,Leo,Brandt,leo@quarlton.committee.example.com,Sales Development Representative,End User,title_rule,31
+3104,Nina,Castell,nina@quarlton.committee.example.com,Director of Sales Operations,Champion;Influencer,behaviour,31
+3105,Theo,Marsh,theo@brindlecove.committee.example.com,Marketing Director,Decision Maker,rep,32
+3106,Ines,Duarte,ines@brindlecove.committee.example.com,Revenue Operations Analyst,End User,title_rule,32
+3107,Oscar,Pellew,oscar@brindlecove.committee.example.com,Sales Manager,Champion;Influencer,behaviour,32
+3108,Ruth,Calloway,ruth@marrowfield.committee.example.com,Head of Sales,Champion;Influencer,behaviour,33
+3109,Sami,Rautio,sami@tessgrove.committee.example.com,Chief Revenue Officer,Champion;Decision Maker,behaviour,34
+3110,Tobiah,Grenville,tobiah@ostlerby.coverage.example.com,Chief Financial Officer,,,35
+3111,Maren,Holtby,maren@ostlerby.coverage.example.com,VP of Sales,,,35
+3112,Kit,Abernathy,kit@ostlerby.coverage.example.com,Director of Sales Operations,,,35
+3113,Lowen,Pryce,lowen@grisholt.coverage.example.com,Operations Manager,,,36
+3114,Sabine,Torvald,sabine@grisholt.coverage.example.com,Marketing Manager,,,36

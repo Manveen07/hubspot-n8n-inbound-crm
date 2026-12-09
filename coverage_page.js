@@ -64,8 +64,10 @@ function lede(accounts) {
   return `${head} Open: ${open.map((x) => `${esc(x.a.name)} ${esc(x.s.label.toLowerCase())} (${LABEL[x.st].toLowerCase()})`).join(", ")}.`;
 }
 
-/** snapshots: [{ label, note, accounts }] (each a run's `accounts`); the first is shown, the rest sit behind "read more" */
-function renderPage(queue, snapshots) {
+/** snapshots: [{ label, note, accounts }] (each a run's `accounts`); the first is shown, the rest sit behind "read more".
+ * opts.source replaces the made-up-data line; opts.requests false leaves out the fill-request section (no webhook offline). */
+function renderPage(queue, snapshots, opts = {}) {
+  const source = opts.source ?? "Made-up companies and people from the demo's people fixture, not real records.";
   const [main, ...rest] = snapshots.map((s) => ({ ...s, accounts: s.accounts.filter((a) => a.queue === queue) }));
   const example = JSON.stringify({ company_domain: main.accounts[0]?.domain || "acme.coverage.example.com", seat: SEATS[0].id, action: "fill_request" });
   return `<!doctype html>
@@ -106,17 +108,17 @@ code { font-size: 0.88em; overflow-wrap: anywhere; }
 <main>
 <h1>Account coverage: ${esc(queue)}</h1>
 <p class="lede">${lede(main.accounts)}</p>
-<p class="muted">${esc(main.note)} Made-up companies and people from the demo's people fixture, not real records.</p>
+<p class="muted">${esc(main.note)} ${esc(source)}</p>
 ${table(main.accounts)}
 ${rest.map((s) => `<details><summary>${esc(s.label)}: ${lede(s.accounts)}</summary>
 <p class="muted">${esc(s.note)}</p>
 ${table(s.accounts)}
 </details>`).join("\n")}
-<details><summary>Ask for a seat to be filled</summary>
+${opts.requests === false ? "" : `<details><summary>Ask for a seat to be filled</summary>
 <p>POST to the rep decision webhook (header <code>x-demo-key</code>), one change per call:</p>
 <p><code>${esc(example)}</code></p>
 <p>The seat shows "Requested" until the next nightly run fills it. A seat already filled or already requested answers 200 with no change.</p>
-</details>
+</details>`}
 <details><summary>What the statuses mean</summary>
 <ul>${COVERAGE.statusOrder.map((s) => `<li><span class="st st-${s}">${LABEL[s]}</span>: ${esc(MEANS[s])}.</li>`).join("")}</ul>
 <p>When two apply to one seat, the first in this list wins.</p>

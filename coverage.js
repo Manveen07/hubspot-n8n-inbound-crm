@@ -452,8 +452,14 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     }
   due.sort((x, y) => (x.t === y.t ? cvNum(x.w.id, y.w.id) : x.t - y.t));
   const recheck = due.slice(0, COVERAGE.maxRechecks);
+  let no_verdict = 0;
   for (const { w } of recheck) {
-    const s = cvStr(provider.verifyEmail(cvEmail(w), now)?.status);
+    const v = provider.verifyEmail(cvEmail(w), now);
+    if (!v) {
+      no_verdict += 1; // the provider does not know this email (a people list that never saw it): nothing is written
+      continue;
+    }
+    const s = cvStr(v.status);
     Object.assign(w.properties, { email_status: COVERAGE.emailStatuses.includes(s) ? s : "unknown", email_checked_at: iso });
   }
 
@@ -590,7 +596,8 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     creates_cut,
     relinked: links.length,
     left_people,
-    rechecked: recheck.length,
+    rechecked: recheck.length - no_verdict,
+    no_verdict,
     rechecks_cut: due.length - recheck.length,
     manager_unknown,
     updates: updates.length,

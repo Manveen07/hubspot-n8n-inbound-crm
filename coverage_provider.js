@@ -6,6 +6,9 @@
 // email_status (valid | invalid | catch_all | unknown), reports_to_email, from, until (ISO times; blank = always).
 // A row is true from `from` (inclusive) until `until` (exclusive): a new hire has `from` in the future, a mover has an
 // `until` on the old row and the same `from` on the new one.
+// It also takes rows already parsed (a people list from an enrichment tool, mapped by coverage_offline.js): there `person`
+// defaults to the email, `domain` to the email's domain, and { strict: true } gives no verdict (null) on an email it does not
+// list, so a recheck of a contact the list never saw writes nothing.
 
 function cvParseCsv(text) {
   const rows = [];
@@ -38,8 +41,12 @@ function cvpTime(v) {
   return v ? (/^\d+$/.test(v) ? Number(v) : Date.parse(v)) : NaN;
 }
 
-function coverageProvider(csvText) {
-  const rows = cvParseCsv(csvText).map((r) => ({ ...r, domain: r.domain.toLowerCase(), email: r.email.toLowerCase(), reports_to_email: (r.reports_to_email || "").toLowerCase() }));
+function coverageProvider(source, { strict = false } = {}) {
+  const low = (v) => String(v ?? "").trim().toLowerCase();
+  const rows = (Array.isArray(source) ? source : cvParseCsv(source)).map((r) => {
+    const email = low(r.email);
+    return { ...r, person: r.person || email, domain: low(r.domain) || email.split("@")[1] || "", email, reports_to_email: low(r.reports_to_email) };
+  });
   const active = (r, now) => !(cvpTime(r.from) > now) && !(cvpTime(r.until) <= now);
   const person = (r) => ({ email: r.email, firstname: r.firstname, lastname: r.lastname, jobtitle: r.jobtitle, email_status: r.email_status || "unknown", reports_to_email: r.reports_to_email });
   return {
@@ -50,6 +57,7 @@ function coverageProvider(csvText) {
     },
     verifyEmail(email, now) {
       const r = rows.find((x) => x.email === String(email).toLowerCase());
+      if (!r && strict) return null;
       return { status: r?.email_status || "unknown", checked_at: new Date(now).toISOString() };
     },
     // where the person behind this email works now: { domain, email }, { domain: "", email: "" } when they are nowhere the
