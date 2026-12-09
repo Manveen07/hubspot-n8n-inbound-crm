@@ -457,6 +457,72 @@ node committee_live.js override
 node committee_live.js check j1=<id> j2=<id> j3=<id> r1=<id> r2=<id>
 ```
 
+## Offline results, 9 Dec 2026 (feature 11: account coverage; live not run)
+
+Feature 11 is built and tested offline only. **No live run has happened**: no deploy, no setup run, no seed, no coverage or report execution against the portal; Task 11 of the build plan waits for Manveen's go. Everything below was printed on 9 Dec by commands that call nothing outside this folder.
+
+`npm test` (270 tests in 11 files; 57 of them in `coverage.test.js`), the last lines as printed:
+
+```
+ℹ tests 270
+ℹ suites 0
+ℹ pass 270
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1261.865221
+```
+
+`node words_check.js` printed `words check: 134 files, 0 hits`. `python3 deploy.py --export` (offline) rebuilt the 11 exports; the coverage workflow has 39 nodes, the capture 3. `python3 <dotclaude>/tools/page_lint.py` passed all four AE pages in `coverage-pages/` (0 problems each).
+
+`node coverage_live.js plan` (offline, reads no `.env`), exactly as printed. This is the prediction for the live run: its j1..j4 must print these seat outcomes, creates and counts (timestamps aside).
+
+```
+offline clock: run 1 at 2026-12-07T04:00:00.000Z, run 4 at 2027-03-08T04:00:00.000Z (run 1 + 91 days)
+the fixture's mover and new hire start 2027-03-01: live run 1 must run before that date (or pass a { "now" } before it); run 4 passes { "now": run 1 + 91 days }, on or after it
+seed: 5 leads from coverage-leads.csv, twice (pass 2 writes nothing); then m1 marks 6 target accounts: quarlton.committee.example.com, brindlecove.committee.example.com, marrowfield.committee.example.com, tessgrove.committee.example.com, ostlerby.coverage.example.com, grisholt.coverage.example.com
+seats, in seats.json order: economic_buyer, operational_owner, compliance_owner
+run 1: 6 target accounts; seats 13 filled, 2 unverified, 0 requested, 0 left, 3 gap (3 fully covered); 10 contacts added (0 over the cap), 0 unlinked contacts linked to their company, 0 marked left, 5 emails rechecked (0 left for the next run), 6 contacts updated, 15 targeting events; skipped 0 non-demo companies, 0 non-demo contacts, 0 non-demo people.
+  quarlton     enterprise_ae  filled, filled, filled
+  brindlecove  midmarket_ae   filled, filled, filled
+  marrowfield  smb_ae         filled, unverified, gap
+  tessgrove    midmarket_ae   filled, filled, filled
+  ostlerby     enterprise_ae  filled, unverified, filled
+  grisholt     sdr            gap, filled, gap
+run 1 creates: bram@marrowfield.committee.example.com, caspian@brindlecove.committee.example.com, dorrit@quarlton.committee.example.com, edda@ostlerby.coverage.example.com, fennick@tessgrove.committee.example.com, ilse@tessgrove.committee.example.com, juno@marrowfield.committee.example.com, ottilie@brindlecove.committee.example.com, petra@grisholt.coverage.example.com, wilhelmina@brindlecove.committee.example.com
+run 1 never creates hollis@grisholt.coverage.example.com (invalid email); juno@marrowfield.committee.example.com is added unverified (email unknown)
+run 1 targeting: 15 contacts get targeting after 15 events are posted
+run 2 writes nothing: 0 changes, 0 events
+request: ostlerby operational_owner: 200 changed (requested: the next coverage run fills it first)
+request: grisholt economic_buyer: 200 changed (requested: the next coverage run fills it first)
+run 3: 6 target accounts; seats 14 filled, 1 unverified, 1 requested, 0 left, 2 gap (4 fully covered); 1 contacts added (0 over the cap), 0 unlinked contacts linked to their company, 0 marked left, 0 emails rechecked (0 left for the next run), 0 contacts updated, 1 targeting events; skipped 0 non-demo companies, 0 non-demo contacts, 0 non-demo people.
+  quarlton     enterprise_ae  filled, filled, filled
+  brindlecove  midmarket_ae   filled, filled, filled
+  marrowfield  smb_ae         filled, unverified, gap
+  tessgrove    midmarket_ae   filled, filled, filled
+  ostlerby     enterprise_ae  filled, filled, filled
+  grisholt     sdr            requested, filled, gap
+run 3 creates: rosalind@ostlerby.coverage.example.com
+run 4: 6 target accounts; seats 15 filled, 1 unverified, 0 requested, 1 left, 1 gap (4 fully covered); 2 contacts added (0 over the cap), 0 unlinked contacts linked to their company, 1 marked left, 15 emails rechecked (0 left for the next run), 16 contacts updated, 2 targeting events; skipped 0 non-demo companies, 0 non-demo contacts, 0 non-demo people.
+  quarlton     enterprise_ae  filled, filled, filled
+  brindlecove  midmarket_ae   filled, filled, filled
+  marrowfield  smb_ae         filled, unverified, gap
+  tessgrove    midmarket_ae   filled, filled, filled
+  ostlerby     enterprise_ae  filled, filled, left
+  grisholt     sdr            filled, filled, filled
+run 4 creates: amos@grisholt.coverage.example.com, edda@grisholt.coverage.example.com; 1 marked left (edda@ostlerby.coverage.example.com)
+run 5 writes nothing: 0 changes, 0 events
+every seat status appears across runs 1, 3 and 4: yes (filled, unverified, requested, left, gap)
+the capture should hold 18 events, one per contact and seat
+```
+
+What changed on 9 Dec before these runs, beyond Task 10's branches, report section, pages and live script:
+
+- **Targeting removals never wait for the event post.** Before, a failed post wrote no targeting at all, so a person who left kept `targeting` (and a sequence could still email the old address). Now a removal goes out with the contact update; only an add waits for a post that answered 200. Tested at rule level and in the export (the contact updates run before the post and do not depend on it; a run with the capture down still clears the leaver).
+- **An unlinked contact is repaired.** If linking the company failed after a create, the contact existed unlinked and the duplicate guard blocked it for good. Now the job reads the company links of every contact it found by email that no target account lists; one with no company, on the target's own domain, is linked to it (company first) and counts for its seat.
+- **A seed step to mark target accounts.** Nothing could set `abm_target` before; the coverage workflow's test trigger now takes `{ "mark_targets": [domains] }` (demo domains only, its own write gate, no job run).
+
 ## Blind review of the routing (23 Nov 2026)
 
 A fresh Claude reviewer that never saw `RULES.md` or the code routed the 20 leads from the table alone, given only one-line queue meanings (no size cut-offs): `reviewer-labels.csv`. The rules agreed with it on 18 of 20; after the L13 fix they agree on **19 of 20**. These are AI labels, not hand labels; `routed_to_by_hand` stays empty for a human labeller.
