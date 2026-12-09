@@ -24,6 +24,9 @@ const COVERAGE = {
   aeQueues: ["enterprise_ae", "midmarket_ae", "smb_ae"],
   fallbackQueue: "sdr", // an unowned target account shows under sdr
   reportDays: 7, // the weekly report counts emails rechecked in this many days
+  // scope: null = the demo guard (only example.com data is read into writes), as every deployed workflow runs. A list of
+  // target account domains (parseAllowlist) replaces it: only those companies, and contacts emailed at one of them.
+  allow: null,
 };
 const CV_DAY = 864e5;
 
@@ -113,6 +116,42 @@ function useSeats(list) {
   const next = cvCheckedSeats(list);
   SEATS.splice(0, SEATS.length, ...next);
   return SEATS;
+}
+
+// ---- scope: the demo guard, or an allowlist of target account domains (never both, and the plan says which) ----
+function cvDomain(d) {
+  return cvStr(d).toLowerCase().replace(/^www\./, "");
+}
+
+/** an allowlist file's text: one domain per line, `#` starts a comment */
+function parseAllowlist(text) {
+  const domains = new Set();
+  const errors = [];
+  cvStr(text).split(/\r?\n/).forEach((line, i) => {
+    const raw = line.split("#")[0].trim();
+    if (!raw) return;
+    const d = cvDomain(raw);
+    if (/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d)) domains.add(d);
+    else errors.push(`line ${i + 1}: ${JSON.stringify(raw)} is not a bare domain (one per line, like acme.com)`);
+  });
+  if (!domains.size && !errors.length) errors.push("the allowlist has no domains");
+  return { domains: [...domains].sort(), errors };
+}
+
+// allow: null = the demo guard; a list of domains = only those. An empty list is an error, never "nothing in scope" by accident.
+function cvScope(allow = COVERAGE.allow) {
+  if (allow === null || allow === undefined) return { mode: "demo", domains: 0, domain: CVC.isDemoDomain, email: CVC.isDemoEmail };
+  const set = new Set((Array.isArray(allow) ? allow : []).map(cvDomain).filter(Boolean));
+  if (!set.size) throw new Error("scope: an empty allowlist; pass null for the demo guard or at least one domain");
+  const at = (e) => cvStr(e).toLowerCase().split("@");
+  return { mode: "allowlist", domains: set.size, domain: (d) => set.has(cvDomain(d)), email: (e) => at(e).length === 2 && !!at(e)[0] && set.has(at(e)[1]) };
+}
+
+/** the line every plan prints first: which scope it ran in */
+function scopeLine(scope) {
+  return scope.mode === "allowlist"
+    ? `scope: allowlist, ${scope.domains} domain${scope.domains === 1 ? "" : "s"} (only those companies, and contacts with an email at one of them, are read into writes; the demo guard is off)`
+    : "scope: demo guard (only example.com companies and contacts are read into writes)";
 }
 
 function cvStr(v) {
@@ -214,10 +253,11 @@ function cvLeft(contact) {
   return cvProp(contact, "job_change") === "left";
 }
 
-/** contacts: the company's contacts. Non-demo contacts are not read. */
-function accountCoverage(company, contacts, now = Date.now()) {
+/** contacts: the company's contacts. Contacts out of scope (non-demo, or emailed outside the allowlist) are not read. */
+function accountCoverage(company, contacts, now = Date.now(), allow = COVERAGE.allow) {
   const requested = cvList(cvProp(company, "coverage_requested"));
-  const demo = contacts.filter((c) => CVC.isDemoEmail(cvEmail(c)));
+  const sc = cvScope(allow);
+  const demo = contacts.filter((c) => sc.email(cvEmail(c)));
   const seats = {};
   for (const seat of SEATS) {
     const holders = demo.filter((c) => !cvLeft(c) && seatsOf(c, company).seats.includes(seat.id));
@@ -328,7 +368,9 @@ function newContactProps(person, seats, now = Date.now()) {
 // contactCompanies (contact id -> company ids, read for the contacts found by email that no target account lists; a contact
 // missing from it was not read, so it is never linked).
 // Order: repair links, job change, email recheck, fill (requested seats first), reporting lines, seats, targeting.
-function planCoverage({ companies = [], contacts = [], companyContacts = {}, contactCompanies = {}, provider, captured = [], now = Date.now(), dry_run = false }) {
+// allow: the scope (COVERAGE.allow: null = the demo guard, or a list of target account domains).
+function planCoverage({ companies = [], contacts = [], companyContacts = {}, contactCompanies = {}, provider, captured = [], now = Date.now(), dry_run = false, allow = COVERAGE.allow }) {
+  const sc = cvScope(allow);
   const iso = new Date(now).toISOString();
   const skipped = { non_demo_companies: 0, non_demo_contacts: new Set(), non_demo_people: new Set() };
   const byId = Object.fromEntries(contacts.map((c) => [String(c.id), c]));
@@ -341,15 +383,15 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
   for (const co of [...companies].sort((a, b) => cvNum(a.id, b.id))) {
     if (cvProp(co, COVERAGE.targetField).toLowerCase() !== "true") continue;
     const domain = cvProp(co, "domain").toLowerCase().replace(/^www\./, "");
-    if (!CVC.isDemoDomain(domain)) {
-      skipped.non_demo_companies += 1; // a real company: nothing about it is read further or written
+    if (!sc.domain(domain)) {
+      skipped.non_demo_companies += 1; // out of scope: nothing about it is read further or written
       continue;
     }
     const people = [];
     for (const id of [...new Set((companyContacts[String(co.id)] || []).map(String))].sort(cvNum)) {
       const c = byId[id];
       if (!c || seen.has(id)) continue;
-      if (!CVC.isDemoEmail(cvEmail(c))) {
+      if (!sc.email(cvEmail(c))) {
         skipped.non_demo_contacts.add(id);
         continue;
       }
@@ -370,7 +412,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     for (const person of found(a)) {
       const email = cvStr(person.email).toLowerCase();
       const c = byMail[email];
-      if (!c || !CVC.isDemoEmail(email) || email.split("@")[1] !== a.domain) continue;
+      if (!c || !sc.email(email) || email.split("@")[1] !== a.domain) continue;
       const id = String(c.id);
       const cos = contactCompanies[id];
       if (seen.has(id) || listed.has(id) || !Array.isArray(cos) || cos.length) continue;
@@ -430,7 +472,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     for (const person of found(a)) {
       const email = cvStr(person.email).toLowerCase();
       if (!seatsOf({ properties: { jobtitle: person.jobtitle } }, a.company).seats.includes(seat.id)) continue;
-      if (!CVC.isDemoEmail(email)) {
+      if (!sc.email(email)) {
         skipped.non_demo_people.add(email);
         continue;
       }
@@ -532,7 +574,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
       domain: a.domain,
       name: cvProp(a.company, "name") || a.domain,
       queue: cvQueue(a.company),
-      seats: accountCoverage(a.company, a.people, now).seats,
+      seats: accountCoverage(a.company, a.people, now, allow).seats,
       chart: orgChart(current, everyone),
       people: Object.fromEntries(a.people.map((w) => [w.id, { name: cvName(w), email: cvEmail(w), title: cvProp(w, "jobtitle"), email_state: emailState(w, now), left: cvLeft(w) }])),
     };
@@ -564,6 +606,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     company_updates,
     events,
     skipped: { non_demo_companies: skipped.non_demo_companies, non_demo_contacts: skipped.non_demo_contacts.size, non_demo_people: skipped.non_demo_people.size },
+    scope: { mode: sc.mode, domains: sc.domains },
     counts,
     dry_run: dry_run === true,
   };
@@ -572,13 +615,14 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
 function coverageSummary(p, iso) {
   const c = p.counts;
   const s = c.seats;
+  const out = p.scope?.mode === "allowlist" ? "out-of-scope" : "non-demo";
   return (
     `Account coverage ${iso}: ${c.target_accounts} target accounts; seats ${s.filled} filled, ${s.unverified} unverified, ${s.requested} requested, ` +
     `${s.left} left, ${s.gap} gap (${c.fully_covered} fully covered); ${c.creates} contacts added (${c.creates_cut} over the cap), ` +
     `${c.relinked} unlinked contacts linked to their company, ` +
     `${c.left_people} marked left, ${c.rechecked} emails rechecked (${c.rechecks_cut} left for the next run), ${c.updates} contacts updated, ` +
-    `${c.events} targeting events; skipped ${p.skipped.non_demo_companies} non-demo companies, ${p.skipped.non_demo_contacts} non-demo contacts, ` +
-    `${p.skipped.non_demo_people} non-demo people.`
+    `${c.events} targeting events; skipped ${p.skipped.non_demo_companies} ${out} companies, ${p.skipped.non_demo_contacts} ${out} contacts, ` +
+    `${p.skipped.non_demo_people} ${out} people.`
   );
 }
 
@@ -813,7 +857,7 @@ function captureEvents(held = [], body = {}, now = Date.now()) {
 
 if (typeof module !== "undefined")
   module.exports = {
-    COVERAGE, SEATS, validateSeats, useSeats, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
+    COVERAGE, SEATS, validateSeats, useSeats, parseAllowlist, scopeLine, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
     newContactProps, planCoverage, coverageSummary, coverageSettings, planTargetMarks, coverageReportLine,
     decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
     coverageReport, coverageMarkdown, coverageStored, captureEvents,

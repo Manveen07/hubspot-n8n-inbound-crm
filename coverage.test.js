@@ -251,7 +251,7 @@ test("run 1: the company is linked company first (an existing company, never a n
     assert.ok(["21", "22", "23", "24"].includes(c.company_id), "an existing target company");
     assert.equal("company" in c.properties, false, "no company name on the contact: HubSpot links, never creates");
   }
-  assert.deepEqual(Object.keys(p).sort(), ["accounts", "company_updates", "counts", "creates", "dry_run", "events", "links", "skipped", "updates"], "no company creates, moves or deletes");
+  assert.deepEqual(Object.keys(p).sort(), ["accounts", "company_updates", "counts", "creates", "dry_run", "events", "links", "scope", "skipped", "updates"], "no company creates, moves or deletes");
   assert.deepEqual(p.links, [], "nothing to repair on a first run");
 });
 
@@ -1381,4 +1381,46 @@ test("seats by title words: another seller's seats defined only by title_any, ti
   }
   assert.deepEqual(SEATS.map((s) => s.id), ["economic_buyer", "operational_owner", "compliance_owner"]);
   assert.deepEqual(seatOf("VP of Sales"), ["operational_owner"], "the demo seats are back");
+});
+
+// ---- porting: an opt-in allowlist of target account domains in place of the demo guard ----
+test("allowlist file: one domain per line, comments and blanks dropped, www and case folded; bad lines and an empty list are errors", () => {
+  const { parseAllowlist } = require("./coverage.js");
+  assert.deepEqual(parseAllowlist("# targets\nAlpha.test\r\n\nwww.beta.test  # note\nalpha.test\n"), { domains: ["alpha.test", "beta.test"], errors: [] });
+  assert.deepEqual(parseAllowlist("alpha.test\nhttps://beta.test\nsam@gamma.test\nno-dot\ntwo words.test\n").errors, [
+    'line 2: "https://beta.test" is not a bare domain (one per line, like acme.com)',
+    'line 3: "sam@gamma.test" is not a bare domain (one per line, like acme.com)',
+    'line 4: "no-dot" is not a bare domain (one per line, like acme.com)',
+    'line 5: "two words.test" is not a bare domain (one per line, like acme.com)',
+  ]);
+  assert.deepEqual(parseAllowlist("# nothing\n\n").errors, ["the allowlist has no domains"]);
+});
+
+test("scope: the demo guard by default (COVERAGE.allow is null, as deployed); the plan says which mode it ran in", () => {
+  const { scopeLine } = require("./coverage.js");
+  assert.equal(COVERAGE.allow, null, "the n8n workflows keep the demo guard");
+  const p = plan(coverageWorld());
+  assert.deepEqual(p.scope, { mode: "demo", domains: 0 });
+  assert.equal(scopeLine(p.scope), "scope: demo guard (only example.com companies and contacts are read into writes)");
+  assert.equal(scopeLine({ mode: "allowlist", domains: 2 }), "scope: allowlist, 2 domains (only those companies, and contacts with an email at one of them, are read into writes; the demo guard is off)");
+});
+
+test("scope: with an allowlist only its domains and contacts emailed at them are read into writes; the rest is skipped and counted", () => {
+  const allow = ["realco-planted.com", D("alder")];
+  const p = plan(coverageWorld(), NOW, { allow });
+  assert.deepEqual(p.scope, { mode: "allowlist", domains: 2 });
+  assert.deepEqual(p.accounts.map((a) => a.domain), [D("alder"), "realco-planted.com"]);
+  assert.deepEqual(p.skipped, { non_demo_companies: 3, non_demo_contacts: 1, non_demo_people: 0 }, "birch, cedar, dogwood are out; someone@realmail is out");
+  assert.ok(!p.updates.some((u) => u.id === "2103"), "a contact emailed outside the allowlist is never written");
+  assert.ok(p.updates.some((u) => u.id === "2601"), "a listed non-example.com company's contact is in scope");
+  assert.deepEqual(p.accounts[1].seats.economic_buyer.holders, ["2601"]);
+  assert.match(coverageSummary(p, "x"), /skipped 3 out-of-scope companies, 1 out-of-scope contacts, 0 out-of-scope people\.$/);
+  assert.match(coverageSummary(plan(coverageWorld()), "x"), /skipped 1 non-demo companies/, "demo wording unchanged");
+  const people = plan(coverageWorld(), NOW, { allow: [D("dogwood")] });
+  assert.equal(people.skipped.non_demo_people, 1, "a provider person emailed outside the list is never created");
+  assert.throws(() => plan(coverageWorld(), NOW, { allow: [] }), /an empty allowlist/);
+  const w = coverageWorld();
+  const real = w.companies.find((c) => c.id === "26");
+  assert.deepEqual(accountCoverage(real, [w.contacts.find((c) => c.id === "2601")], NOW).seats.economic_buyer.holders, [], "demo guard by default");
+  assert.deepEqual(accountCoverage(real, [w.contacts.find((c) => c.id === "2601")], NOW, ["realco-planted.com"]).seats.economic_buyer.holders, ["2601"]);
 });
