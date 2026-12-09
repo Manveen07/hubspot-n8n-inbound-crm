@@ -270,7 +270,8 @@ async function check(args) {
   const shape = (c) => ({ open_deals: c.open_deals, single_threaded: c.single_threaded, no_decision_maker: c.no_decision_maker, no_champion: c.no_champion, covered: c.covered, contacts: c.contacts, by_role: c.by_role, by_source: c.by_source });
   const deep = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
   const READS = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks",
-    "Find open deals", "Companies of deals", "Contacts of deals", "Read deal companies", "Contacts of companies", "Read committee contacts"];
+    "Find open deals", "Companies of deals", "Contacts of deals", "Read deal companies", "Contacts of companies", "Read committee contacts",
+    "Find target accounts", "Contacts of targets", "Read coverage contacts"];
   const writes = (x, w, ok) => x.nodes.filter((n) => w.nodes.find((y) => y.name === n)?.type === "n8n-nodes-base.httpRequest" && !ok.includes(n));
   const created = (j1.new_tasks || []).length;
   const checks = {

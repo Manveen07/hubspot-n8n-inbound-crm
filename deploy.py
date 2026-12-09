@@ -1811,8 +1811,11 @@ def decision_nodes() -> tuple[list[dict], list]:
     )
     out_nodes, out_edges = outcome_nodes()
     role_n, role_e = role_nodes()
+    cov_n, cov_e = coverage_decision_nodes()
     # feature 10: a body that is not a hand-off outcome but has buying_role takes the role branch; any other, the inbound path
     out_edges = [("Hand-off outcome?", 1, "Buying role?") if e == ("Hand-off outcome?", 1, "Check decision") else e for e in out_edges]
+    # feature 11: then a seat body, then a fill request; only what is left reaches the inbound path
+    role_e = [("Buying role?", 1, "Seat?") if e == ("Buying role?", 1, "Check decision") else e for e in role_e]
     nodes = [
         (
             {
@@ -1923,14 +1926,19 @@ def decision_nodes() -> tuple[list[dict], list]:
         (respond("Respond decided", j("$json")), [3520, 100]),
         *out_nodes,
         *role_n,
+        *cov_n,
     ]
     edges = [
         ("Rep decision", 0, "Check key"),
         ("Check key", 0, "Key ok?"),
-        ("Key ok?", 0, "Hand-off outcome?"),
+        ("Key ok?", 0, "One kind"),
         ("Key ok?", 1, "Respond 401"),
+        ("One kind", 0, "One change?"),
+        ("One change?", 0, "Hand-off outcome?"),
+        ("One change?", 1, "Respond 400 kind"),
         *out_edges,
         *role_e,
+        *cov_e,
         ("Check decision", 0, "Valid?"),
         ("Valid?", 0, "Read contact"),
         ("Valid?", 1, "Respond 400"),
@@ -2647,6 +2655,8 @@ def funnel_nodes() -> tuple[list[dict], list]:
         # committee section (feature 10): the committee job's read chain without tasks, then counts. Reads only
         *committee_read_nodes(4840, 600, with_tasks=False)[0],
         (code("Committee section", committee_code("committee_reads_glue.js", "committee_report_glue.js")), [7040, 400]),
+        # coverage section (feature 11): the coverage job's target-account reads by id (no provider, no capture), then counts. Reads only
+        *coverage_report_nodes(7260, 400),
         # test path: move demo deals to closed won / lost (guarded in dealMoves: every contact on the deal is example.com)
         (
             hubspot(
@@ -2727,6 +2737,14 @@ def funnel_nodes() -> tuple[list[dict], list]:
         *committee_read_nodes(4840, 600, with_tasks=False)[1],
         ("Any open deals?", 1, "Committee section"),
         ("Read committee contacts", 0, "Committee section"),
+        ("Committee section", 0, "Find target accounts"),
+        ("Find target accounts", 0, "Target ids"),
+        ("Target ids", 0, "Any targets?"),
+        ("Any targets?", 0, "Contacts of targets"),
+        ("Any targets?", 1, "Coverage section"),
+        ("Contacts of targets", 0, "Coverage contact reads"),
+        ("Coverage contact reads", 0, "Read coverage contacts"),
+        ("Read coverage contacts", 0, "Coverage section"),
         ("Deal contacts", 0, "Read deals to move"),
         ("Read deals to move", 0, "Deal contact emails"),
         ("Deal contact emails", 0, "Plan moves"),
@@ -3569,6 +3587,13 @@ def coverage_nodes() -> tuple[list[dict], list]:
             [0, 300],
         ),
         (code("Run settings", rules + COVERAGE_SETTINGS_JS), [220, 200]),
+        # the seed's mode: { mark_targets: [domains] } marks those demo companies as target accounts and does nothing else
+        (if_true("Mark targets?", "={{ $json.mode === 'mark_targets' }}"), [330, 200]),
+        (hubspot("Find companies to mark", "POST", f"{API}/crm/v3/objects/companies/search", MARK_SEARCH, never_error=True), [440, -200]),
+        (code("Plan marks", rules + PLAN_MARKS_JS), [660, -200]),
+        (if_true("Marks?", '={{ $("Plan marks").first().json.write && $("Plan marks").first().json.updates.length > 0 }}'), [880, -200]),
+        (hubspot("Mark targets", "POST", f"{API}/crm/v3/objects/companies/batch/update", j('{ inputs: $("Plan marks").first().json.updates }')), [1100, -300]),
+        (code("Marks summary", MARKS_SUMMARY_JS), [1320, -200]),
         # reads
         (capture_call("Read captured", j("{ list: true }")), [440, 200]),
         (hubspot("Find target accounts", "POST", f"{API}/crm/v3/objects/companies/search", TARGET_SEARCH, never_error=True), [660, 200]),
@@ -3626,7 +3651,12 @@ def coverage_nodes() -> tuple[list[dict], list]:
     edges = [
         ("Every night", 0, "Run settings"),
         ("Test run", 0, "Run settings"),
-        *chain("Run settings", "Read captured", "Find target accounts", "Target ids", "Any targets?"),
+        ("Run settings", 0, "Mark targets?"),
+        ("Mark targets?", 0, "Find companies to mark"),
+        ("Mark targets?", 1, "Read captured"),
+        *chain("Find companies to mark", "Plan marks", "Marks?", "Mark targets", "Marks summary"),
+        ("Marks?", 1, "Marks summary"),
+        *chain("Read captured", "Find target accounts", "Target ids", "Any targets?"),
         *chain("Any targets?", "Contacts of targets", "Contact reads", "Read contacts", "Company reads", "Companies of found", "Plan"),
         ("Any targets?", 1, "Plan"),
         *chain("Plan", "Creates?", "Create contacts", "Link created", "Company links", "Links?", "Associate companies", "Updates?"),
@@ -3662,6 +3692,185 @@ def capture_nodes() -> tuple[list[dict], list]:
     ]
     edges = [("Targeting event", 0, "Capture"), ("Capture", 0, "Respond")]
     return [n | {"position": pos} for n, pos in nodes], edges
+
+
+MARK_SEARCH = j(
+    '{ filterGroups: [{ filters: [{ propertyName: "domain", operator: "IN", values: $("Run settings").first().json.mark_targets }] }],'
+    f' properties: ["domain", "name", "{TARGET_FIELD}"], limit: 100 }}'
+)
+
+# a search with no domain to ask for is never read: there is nothing to mark
+PLAN_MARKS_JS = """
+const run = $('Run settings').first().json;
+let m = { updates: [], already: 0, missing: [], companies: [] };
+if (run.mark_targets.length) {
+  const r = $('Find companies to mark').first().json;
+  if (r.statusCode !== 200) throw new Error(`Find companies to mark: HubSpot answered ${r.statusCode}`);
+  m = planTargetMarks(run.mark_targets, (r.body || {}).results || []);
+}
+return [{ json: { mode: run.mode, write: run.write, now: run.now_iso, asked: run.mark_targets, refused: run.refused, cut: run.cut, ...m } }];
+"""
+
+MARKS_SUMMARY_JS = """
+const m = $('Plan marks').first().json;
+const marked = $('Mark targets').isExecuted ? m.updates.map((u) => u.id) : [];
+return [{ json: { ...m, wrote: { marked }, summary: `Mark target accounts: ${m.asked.length} demo domains asked (${m.refused} non-demo refused), ${m.companies.length} companies found, ${marked.length} marked, ${m.already} already marked, ${m.missing.length} not found.` } }];
+"""
+
+# the funnel report reads the target accounts' contacts by id only: no provider lookups (it plans nothing)
+REPORT_CONTACT_READS_JS = """
+try {
+const t = $('Target ids').first().json;
+const r = $('Contacts of targets').first().json;
+if (r.statusCode !== 200 && r.statusCode !== 207) throw new Error(`Contacts of targets: HubSpot answered ${r.statusCode}`);
+const ids = [...new Set(((r.body || {}).results || []).filter((x) => t.ids.includes(String(x.from?.id))).flatMap((x) => (x.to || []).map((y) => String(y.toObjectId))))].sort();
+const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+return (parts.length ? parts : [[]]).map((part) => ({ json: { body: { properties: __PROPS__, inputs: part.map((id) => ({ id })) } } }));
+} catch (e) {
+  return [{ json: { error: String(e.message), body: { properties: [], inputs: [] } } }];
+}
+""".replace("__PROPS__", json.dumps(COVERAGE_CONTACT_PROPS))
+
+
+def coverage_report_nodes(x: int, y: int) -> list[tuple[dict, list[int]]]:
+    """The funnel report's coverage section: the target accounts, their contacts by id, then counts. Reads only."""
+    rules = coverage_code(provider=False)
+    step = 220
+    return [
+        (hubspot("Find target accounts", "POST", f"{API}/crm/v3/objects/companies/search", TARGET_SEARCH, never_error=True), [x, y + 200]),
+        (code("Target ids", rules + TARGET_IDS_JS), [x + step, y + 200]),
+        (if_true("Any targets?", "={{ $json.ids.length > 0 }}"), [x + 2 * step, y + 200]),
+        (
+            hubspot("Contacts of targets", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/read",
+                    j('{ inputs: $("Target ids").first().json.ids.map(id => ({ id })) }'), never_error=True),
+            [x + 3 * step, y + 100],
+        ),
+        (code("Coverage contact reads", rules + REPORT_CONTACT_READS_JS), [x + 4 * step, y + 100]),
+        (
+            hubspot("Read coverage contacts", "POST", f"{API}/crm/v3/objects/contacts/batch/read", j("$json.body"),
+                    never_error=True, pace_ms=150),
+            [x + 5 * step, y + 100],
+        ),
+        (code("Coverage section", coverage_code("coverage_reads_glue.js", "coverage_report_glue.js", provider=False)), [x + 6 * step, y + 200]),
+    ]
+
+
+# ---- the rep decision webhook's feature 11 branches: one change per call, a rep's seat, an AE's fill request ----
+# POST /webhook/inbound-rep-decision with { email | contact_id, seat: <id or list> | "auto" } or
+# { company_domain | company_id, seat, action: "fill_request" }, behind the shared key. A body carrying two kinds of change is a
+# 400 before any branch. 400 / 404 / 409 / no-change answers reach no write.
+COVERAGE_KIND_JS = """
+const body = $('Rep decision').first().json.body;
+const k = decisionKind(body);
+return [{ json: { body, kind: typeof k === 'string' ? k : null, errors: typeof k === 'string' ? [] : [k.error] } }];
+"""
+CHECK_SEAT_JS = """
+return [{ json: validateSeatOverride($('Rep decision').first().json.body || {}) }];
+"""
+CHECK_FILL_JS = """
+return [{ json: validateFillRequest($('Rep decision').first().json.body || {}) }];
+"""
+SEAT_CONTACT_PROPS = ["email", "firstname", "lastname", "jobtitle", "committee_seat", "committee_seat_source"]
+FILL_CONTACT_PROPS = ["email", "jobtitle", "hs_buying_role", "committee_seat", "committee_seat_source", "email_status",
+                      "email_checked_at", "job_change", "former_seat"]
+DSEAT = '$("Decide seat").first().json'
+DFILL = '$("Decide fill").first().json'
+CFILL = '$("Check fill").first().json'
+KIND = "$('One kind').first().json.kind"
+
+
+def coverage_decision_nodes() -> tuple[list[tuple[dict, list[int]]], list]:
+    rules = coverage_code(provider=False)
+    seat_url = (
+        f"={{{{ '{API}/crm/v3/objects/contacts/' + encodeURIComponent($json.contact_id || $json.email)"
+        " + '?' + ($json.contact_id ? '' : 'idProperty=email&')"
+        f" + 'properties={','.join(SEAT_CONTACT_PROPS)}' }}}}"
+    )
+    fill_search = j(
+        f'{{ filterGroups: [{{ filters: [{CFILL}.company_id ? {{ propertyName: "hs_object_id", operator: "EQ", value: {CFILL}.company_id }}'
+        f' : {{ propertyName: "domain", operator: "EQ", value: {CFILL}.company_domain }}] }}],'
+        f" properties: {json.dumps(COVERAGE_COMPANY_PROPS)}, limit: 10 }}"
+    )
+    fill_people = (
+        '[...new Set(((($("Contacts of fill company").first().json.body || {}).results) || [])'
+        ".flatMap(r => (r.to || []).map(t => String(t.toObjectId))))].slice(0, 100).map(id => ({ id }))"
+    )
+    y, z = 1700, 2100
+    nodes = [
+        (code("One kind", rules + COVERAGE_KIND_JS), [120, 300]),
+        (if_true("One change?", "={{ $json.kind !== null }}"), [140, 300]),
+        (respond("Respond 400 kind", j("{ status: 400, errors: $json.errors }"), 400), [300, 560]),
+        (if_true("Seat?", f"={{{{ {KIND} === 'seat' }}}}"), [300, y - 200]),
+        (if_true("Fill request?", f"={{{{ {KIND} === 'fill_request' }}}}"), [300, z - 200]),
+        # a rep's seat
+        (code("Check seat", rules + CHECK_SEAT_JS), [440, y]),
+        (if_true("Seat valid?", "={{ $json.ok }}"), [660, y]),
+        (respond("Respond 400 seat", j("{ status: 400, errors: $json.errors }"), 400), [880, y + 200]),
+        (hubspot("Read seat contact", "GET", seat_url, never_error=True), [880, y]),
+        (code("Decide seat", coverage_code("coverage_seat_glue.js", provider=False)), [1100, y]),
+        (if_true("Write seat?", "={{ $json.write }}"), [1320, y]),
+        (respond("Respond seat", j("$json"), "={{ $json.status }}"), [1540, y + 200]),
+        (
+            hubspot("Update seat contact", "PATCH", f"={API}/crm/v3/objects/contacts/{{{{ {DSEAT}.contact_id }}}}",
+                    j(f"{{ properties: {DSEAT}.properties }}")),
+            [1540, y],
+        ),
+        (respond("Respond seat recorded", j(f"{{ ...{DSEAT}, written: true }}")), [1760, y]),
+        # an AE's fill request
+        (code("Check fill", rules + CHECK_FILL_JS), [440, z]),
+        (if_true("Fill valid?", "={{ $json.ok }}"), [660, z]),
+        (respond("Respond 400 fill", j("{ status: 400, errors: $json.errors }"), 400), [880, z + 200]),
+        (hubspot("Find fill company", "POST", f"{API}/crm/v3/objects/companies/search", fill_search, never_error=True), [880, z]),
+        (code("Fill company", coverage_code("coverage_request_glue.js", provider=False) + "\nreturn [{ json: fillCompany() }];\n"), [1100, z]),
+        (if_true("Read people?", "={{ $json.read_people }}"), [1320, z]),
+        (
+            hubspot("Contacts of fill company", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/read",
+                    j('{ inputs: [{ id: $("Fill company").first().json.company.id }] }'), never_error=True),
+            [1540, z - 100],
+        ),
+        (
+            hubspot("Read fill contacts", "POST", f"{API}/crm/v3/objects/contacts/batch/read",
+                    j(f"{{ properties: {json.dumps(FILL_CONTACT_PROPS)}, inputs: {fill_people} }}"), never_error=True),
+            [1760, z - 100],
+        ),
+        (code("Decide fill", coverage_code("coverage_request_glue.js", provider=False) + "\nreturn [{ json: fillDecision() }];\n"), [1980, z]),
+        (if_true("Write fill?", "={{ $json.write }}"), [2200, z]),
+        (respond("Respond fill", j("$json"), "={{ $json.status }}"), [2420, z + 200]),
+        (
+            hubspot("Update fill company", "PATCH", f"={API}/crm/v3/objects/companies/{{{{ {DFILL}.company_id }}}}",
+                    j(f"{{ properties: {DFILL}.properties }}")),
+            [2420, z],
+        ),
+        (respond("Respond fill recorded", j(f"{{ ...{DFILL}, written: true }}")), [2640, z]),
+    ]
+    edges = [
+        ("Seat?", 0, "Check seat"),
+        ("Seat?", 1, "Fill request?"),
+        ("Fill request?", 0, "Check fill"),
+        ("Fill request?", 1, "Check decision"),
+        ("Check seat", 0, "Seat valid?"),
+        ("Seat valid?", 0, "Read seat contact"),
+        ("Seat valid?", 1, "Respond 400 seat"),
+        ("Read seat contact", 0, "Decide seat"),
+        ("Decide seat", 0, "Write seat?"),
+        ("Write seat?", 0, "Update seat contact"),
+        ("Write seat?", 1, "Respond seat"),
+        ("Update seat contact", 0, "Respond seat recorded"),
+        ("Check fill", 0, "Fill valid?"),
+        ("Fill valid?", 0, "Find fill company"),
+        ("Fill valid?", 1, "Respond 400 fill"),
+        ("Find fill company", 0, "Fill company"),
+        ("Fill company", 0, "Read people?"),
+        ("Read people?", 0, "Contacts of fill company"),
+        ("Read people?", 1, "Decide fill"),
+        ("Contacts of fill company", 0, "Read fill contacts"),
+        ("Read fill contacts", 0, "Decide fill"),
+        ("Decide fill", 0, "Write fill?"),
+        ("Write fill?", 0, "Update fill company"),
+        ("Write fill?", 1, "Respond fill"),
+        ("Update fill company", 0, "Respond fill recorded"),
+    ]
+    return nodes, edges
 
 
 def connections(edges: list[tuple[str, int, str]]) -> dict:

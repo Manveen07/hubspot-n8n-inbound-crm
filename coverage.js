@@ -484,11 +484,28 @@ function coverageSummary(p, iso) {
   );
 }
 
-// the test path: {} runs now, { dry_run: true } plans and writes nothing, { now } moves the clock (so "90 days later" can be tested)
+// the test path: {} runs now, { dry_run: true } plans and writes nothing, { now } moves the clock (so "90 days later" can be tested).
+// { mark_targets: [domains] } is the demo seed's own mode: it only marks those demo companies as target accounts (no job run).
+const CV_MAX_MARKS = 20;
 function coverageSettings(body = {}, now = Date.now()) {
-  const t = typeof body.now === "number" ? body.now : Date.parse(cvStr(body.now));
+  const b = body && typeof body === "object" ? body : {};
+  const t = typeof b.now === "number" ? b.now : Date.parse(cvStr(b.now));
   const at = Number.isFinite(t) ? t : now;
-  return { write: body.dry_run !== true, now: at, now_iso: new Date(at).toISOString() };
+  const out = { mode: "coverage", write: b.dry_run !== true, now: at, now_iso: new Date(at).toISOString() };
+  if (!("mark_targets" in b)) return out;
+  const asked = (Array.isArray(b.mark_targets) ? b.mark_targets : []).map((d) => cvStr(d).toLowerCase().replace(/^www\./, "")).filter(Boolean);
+  const demo = [...new Set(asked.filter((d) => CVC.isDemoDomain(d)))].sort();
+  return { ...out, mode: "mark_targets", mark_targets: demo.slice(0, CV_MAX_MARKS), refused: asked.length - asked.filter((d) => CVC.isDemoDomain(d)).length, cut: Math.max(0, demo.length - CV_MAX_MARKS) };
+}
+
+// companies: what a search by those domains found. Only demo companies on an asked domain are marked; a mark that is there stays.
+function planTargetMarks(domains = [], companies = []) {
+  const want = new Set(domains);
+  const dom = (c) => cvProp(c, "domain").toLowerCase().replace(/^www\./, "");
+  const hits = companies.filter((c) => want.has(dom(c)) && CVC.isDemoDomain(dom(c))).sort((x, y) => cvNum(x.id, y.id));
+  const updates = hits.filter((c) => cvProp(c, COVERAGE.targetField).toLowerCase() !== "true").map((c) => ({ id: String(c.id), properties: { [COVERAGE.targetField]: "true" } }));
+  const found = new Set(hits.map(dom));
+  return { updates, already: hits.length - updates.length, missing: domains.filter((d) => !found.has(d)), companies: hits.map((c) => ({ id: String(c.id), domain: dom(c) })) };
 }
 
 // ---- the rep decision webhook: which kind of change a body asks for (one per call) ----
@@ -621,6 +638,12 @@ function coverageReport({ companies = [], contacts = [], companyContacts = {}, n
   };
 }
 
+function coverageReportLine(r) {
+  const s = r.seats;
+  return `Account coverage: ${r.target_accounts} target accounts, ${r.fully_covered} fully covered; seats ${s.filled} filled, ${s.unverified} unverified, ` +
+    `${s.requested} requested, ${s.left} left, ${s.gap} gap; ${r.added_by_enrichment} added by enrichment, ${r.left_people} left, ${r.rechecked} rechecked.`;
+}
+
 function coverageMarkdown(r) {
   const s = r.seats;
   return [
@@ -693,7 +716,7 @@ function captureEvents(held = [], body = {}, now = Date.now()) {
 if (typeof module !== "undefined")
   module.exports = {
     COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
-    newContactProps, planCoverage, coverageSummary, coverageSettings,
+    newContactProps, planCoverage, coverageSummary, coverageSettings, planTargetMarks, coverageReportLine,
     decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
     coverageReport, coverageMarkdown, coverageStored, captureEvents,
   };

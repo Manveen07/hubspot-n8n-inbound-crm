@@ -407,7 +407,7 @@ test("caps: at most 20 creates per run (the rest counted), at most 50 rechecks, 
 });
 
 test("settings and summary: {} runs now and writes, dry_run plans only, now moves the clock", () => {
-  assert.deepEqual(coverageSettings({}, NOW), { write: true, now: NOW, now_iso: new Date(NOW).toISOString() });
+  assert.deepEqual(coverageSettings({}, NOW), { mode: "coverage", write: true, now: NOW, now_iso: new Date(NOW).toISOString() });
   assert.equal(coverageSettings({ dry_run: true }, NOW).write, false);
   assert.equal(coverageSettings({ now: LATER }, NOW).now, LATER);
   assert.equal(coverageSettings({ now: new Date(LATER).toISOString() }, NOW).now, LATER);
@@ -840,7 +840,7 @@ test("the coverage workflow: this folder's code, 04:00 schedule plus a test webh
     }
   }
   const writers = w.nodes.filter(isCoverageWrite).map((n) => n.name).sort();
-  assert.deepEqual(writers, ["Associate companies", "Create contacts", "Post events", "Update companies", "Update contacts", "Write targeting"]);
+  assert.deepEqual(writers, ["Associate companies", "Create contacts", "Mark targets", "Post events", "Update companies", "Update contacts", "Write targeting"]);
   const gates = { "Updates?": "Update batches", "Creates?": "Create contacts", "Links?": "Associate companies", "Post events?": "Post events", "Targeting?": "Targeting batches", "Company updates?": "Company batches" };
   for (const [gate, first] of Object.entries(gates)) {
     assert.deepEqual(next(gate), [first], gate);
@@ -848,9 +848,13 @@ test("the coverage workflow: this folder's code, 04:00 schedule plus a test webh
   }
   // every write sits behind one of those gates' true side
   const gated = new Set(Object.values(gates).flatMap((f) => [...reachIn(w, f)]));
-  for (const n of writers) assert.ok(gated.has(n), n);
+  for (const n of writers.filter((x) => x !== "Mark targets")) assert.ok(gated.has(n), n);
+  // the seed's mark mode is its own path, behind its own write gate, and never reaches the job
+  assert.deepEqual([next("Run settings"), next("Mark targets?", 0), next("Mark targets?", 1), next("Marks?", 0)], [["Mark targets?"], ["Find companies to mark"], ["Read captured"], ["Mark targets"]]);
+  assert.match(JSON.stringify(by["Marks?"].parameters), /\$\(\\"Plan marks\\"\)\.first\(\)\.json\.write &&/);
+  assert.ok(!reachIn(w, "Find companies to mark").has("Plan"));
   // nothing before Plan writes
-  const beforePlan = [...reachIn(w, "Run settings")].filter((n) => !reachIn(w, "Plan").has(n));
+  const beforePlan = [...reachIn(w, "Read captured")].filter((n) => !reachIn(w, "Plan").has(n));
   assert.equal(beforePlan.some((n) => isCoverageWrite(by[n])), false);
   assert.ok(beforePlan.includes("Read captured") && beforePlan.includes("Read contacts"));
   // the order: creates and their company links, contact updates, the event post, then targeting, then the company requests.
@@ -1101,4 +1105,215 @@ test("fix B in the workflow: the contact's company links are read, then it is li
   // a failed read of the links stops the plan before anything is written
   const bad = { ...r.outputs, "Companies of found": [{ statusCode: 500, body: {} }] };
   assert.throws(() => new Function("$", wf.nodes.find((n) => n.name === "Plan").parameters.jsCode)(fakeDollar(bad)), /Companies of found: HubSpot answered 500/);
+});
+
+// ---- Task 10: the rep decision workflow's seat and fill-request branches ----
+const runCode = (code, outputs) => new Function("$", code)(fakeDollar(outputs)).map((i) => i.json);
+const isWriteNode = (n) => isHttp(n) && n.parameters.method !== "GET" && !/\/search$|\/batch\/read$/.test(n.parameters.url);
+
+test("decision workflow: one change per call is checked first, then hand-off, buying role, seat, fill request, the inbound path", () => {
+  const w = wfJson("decision-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextIn(w);
+  assert.deepEqual(next("Key ok?"), ["One kind"]);
+  assert.deepEqual([next("One kind"), next("One change?", 0), next("One change?", 1)], [["One change?"], ["Hand-off outcome?"], ["Respond 400 kind"]]);
+  assert.deepEqual([next("Hand-off outcome?", 1), next("Buying role?", 1), next("Seat?", 0), next("Seat?", 1), next("Fill request?", 0), next("Fill request?", 1)],
+    [["Buying role?"], ["Seat?"], ["Check seat"], ["Fill request?"], ["Check fill"], ["Check decision"]]);
+  assert.ok(by["One kind"].parameters.jsCode.startsWith(coverageCode([], false)));
+  const kindOf = (body) => runCode(by["One kind"].parameters.jsCode, { "Rep decision": { body } })[0];
+  const two = kindOf({ email: "a@x.example.com", buying_role: "CHAMPION", seat: "economic_buyer" });
+  assert.deepEqual([two.kind, two.errors.length], [null, 1]);
+  assert.match(two.errors[0], /^one change per call/);
+  const branch = (n, kind) => evalExpr(by[n].parameters.conditions.conditions[0].leftValue, { "One kind": { kind } });
+  assert.equal(evalExpr(by["One change?"].parameters.conditions.conditions[0].leftValue, {}, two), false);
+  assert.deepEqual(["seat", "fill_request", "decision", "buying_role"].map((k) => [branch("Seat?", k), branch("Fill request?", k)]), [[true, false], [false, true], [false, false], [false, false]]);
+  assert.equal(kindOf({ email: "a@x.example.com", decision: "accept" }).body.decision, "accept", "the body is passed on for Hand-off outcome?");
+  // nothing on a 400, 404, 409 or no-change answer writes
+  for (const start of ["Respond 400 kind", "Respond 400 seat", "Respond seat", "Respond 400 fill", "Respond fill"]) for (const n of reachIn(w, start)) assert.equal(isWriteNode(by[n]), false, n);
+  for (const [gate, writer] of [["Write seat?", "Update seat contact"], ["Write fill?", "Update fill company"]]) {
+    assert.deepEqual(next(gate, 0), [writer]);
+    assert.match(JSON.stringify(by[gate].parameters), /\$json\.write/);
+  }
+  assert.equal(by["Decide seat"].parameters.jsCode, coverageCode(["coverage_seat_glue.js"], false));
+  assert.equal(by["Read seat contact"].parameters.method, "GET");
+  assert.equal(by["Update fill company"].parameters.method, "PATCH");
+  assert.match(by["Update fill company"].parameters.url, /objects\/companies\//);
+  // the fill branch reads a company's people only after Fill company says it is a demo target account
+  assert.deepEqual([next("Read people?", 0), next("Read people?", 1)], [["Contacts of fill company"], ["Decide fill"]]);
+});
+
+test("decision glue: the seat branch answers 404, 409, 200 changed, a resend 200 unchanged, and stops on a failed read", () => {
+  const by = Object.fromEntries(wfJson("decision-workflow.json").nodes.map((n) => [n.name, n]));
+  const decide = (body, read) => {
+    const check = runCode(by["Check seat"].parameters.jsCode, { "Rep decision": { body } })[0];
+    return runCode(by["Decide seat"].parameters.jsCode, { "Check seat": check, "Read seat contact": read })[0];
+  };
+  const body = { email: "kit@ostlerby.coverage.example.com", seat: "operational_owner" };
+  assert.equal(runCode(by["Check seat"].parameters.jsCode, { "Rep decision": { body: { email: body.email, seat: "kingmaker" } } })[0].ok, false);
+  assert.equal(decide(body, { statusCode: 404, body: {} }).status, 404);
+  const real = decide(body, { statusCode: 200, body: { id: 7, properties: { email: "x@realco-planted.com" } } });
+  assert.deepEqual([real.status, real.write, JSON.stringify(real).includes("planted")], [409, false, false]);
+  const first = decide(body, { statusCode: 200, body: { id: 7, properties: { email: body.email, committee_seat: "", committee_seat_source: "" } } });
+  assert.deepEqual([first.status, first.write, first.properties, first.seat], [200, true, { committee_seat: "operational_owner", committee_seat_source: "rep" }, ["operational_owner"]]);
+  const again = decide(body, { statusCode: 200, body: { id: 7, properties: { email: body.email, ...first.properties } } });
+  assert.deepEqual([again.status, again.changed, again.write], [200, false, false]);
+  assert.equal(decide({ ...body, dry_run: true }, { statusCode: 200, body: { id: 7, properties: { email: body.email } } }).write, false);
+  assert.throws(() => decide(body, { statusCode: 500, body: {} }), /Read seat contact: HubSpot answered 500/);
+});
+
+test("decision glue: the fill branch answers 404, 409 (real or not a target, people never read), 200 changed, already requested, already filled", () => {
+  const by = Object.fromEntries(wfJson("decision-workflow.json").nodes.map((n) => [n.name, n]));
+  const run = (body, company, people) => {
+    const o = { "Rep decision": { body } };
+    o["Check fill"] = runCode(by["Check fill"].parameters.jsCode, o)[0];
+    o["Find fill company"] = { statusCode: 200, body: { results: company ? [company] : [] } };
+    o["Fill company"] = runCode(by["Fill company"].parameters.jsCode, o)[0];
+    if (o["Fill company"].read_people) {
+      o["Contacts of fill company"] = { statusCode: 200, body: { results: people.length ? [{ from: { id: company.id }, to: people.map((p) => ({ toObjectId: Number(p.id) })) }] : [] } };
+      o["Read fill contacts"] = { statusCode: 200, body: { results: people } };
+    }
+    return { fill: runCode(by["Decide fill"].parameters.jsCode, o)[0], read: o["Fill company"].read_people };
+  };
+  const body = { company_domain: "grisholt.coverage.example.com", seat: "economic_buyer", action: "fill_request" };
+  const gris = { id: "32", properties: { domain: "grisholt.coverage.example.com", abm_target: "true", numberofemployees: "120", coverage_requested: "" } };
+  const lowen = { id: "501", properties: { email: "lowen@grisholt.coverage.example.com", jobtitle: "Operations Manager" } };
+  assert.equal(runCode(by["Check fill"].parameters.jsCode, { "Rep decision": { body: { ...body, seat: "kingmaker" } } })[0].ok, false);
+  assert.equal(run(body, null, []).fill.status, 404);
+  const real = run({ ...body, company_domain: "realco-planted.com" }, { id: "9", properties: { domain: "realco-planted.com", abm_target: "true" } }, [lowen]);
+  assert.deepEqual([real.fill.status, real.fill.write, real.read], [409, false, false], "a real company's people are never read");
+  const notTarget = run(body, { ...gris, properties: { ...gris.properties, abm_target: "false" } }, [lowen]);
+  assert.deepEqual([notTarget.fill.status, notTarget.read], [409, false]);
+  const first = run(body, gris, [lowen]);
+  assert.deepEqual([first.fill.status, first.fill.changed, first.fill.write, first.fill.company_id, first.fill.properties], [200, true, true, "32", { coverage_requested: "economic_buyer" }]);
+  const again = run(body, { ...gris, properties: { ...gris.properties, coverage_requested: "economic_buyer" } }, [lowen]);
+  assert.deepEqual([again.fill.status, again.fill.changed, again.fill.write], [200, false, false]);
+  const cfo = { id: "502", properties: { email: "cfo@grisholt.coverage.example.com", jobtitle: "Chief Financial Officer", email_status: "valid", email_checked_at: new Date().toISOString() } };
+  const filled = run(body, gris, [lowen, cfo]);
+  assert.deepEqual([filled.fill.status, filled.fill.changed, filled.fill.message], [200, false, "already filled: nothing written"]);
+  const dry = run({ ...body, dry_run: true }, gris, [lowen]);
+  assert.deepEqual([dry.fill.changed, dry.fill.write], [true, false]);
+  const none = run(body, gris, []);
+  assert.equal(none.fill.status, 200, "a target account with no contacts: the empty people read is not looked at");
+  assert.throws(() => runCode(by["Fill company"].parameters.jsCode, { "Find fill company": { statusCode: 429, body: {} } }), /Find fill company: HubSpot answered 429/);
+});
+
+// ---- Task 10: the funnel report's coverage section ----
+test("the funnel report's coverage section: after the committee section, this folder's code, reads only", () => {
+  const w = wfJson("funnel-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  const next = nextIn(w);
+  assert.deepEqual(next("Committee section"), ["Find target accounts"]);
+  assert.deepEqual([next("Any targets?", 0), next("Any targets?", 1), next("Read coverage contacts")], [["Contacts of targets"], ["Coverage section"], ["Coverage section"]]);
+  assert.equal(by["Coverage section"].parameters.jsCode, coverageCode(["coverage_reads_glue.js", "coverage_report_glue.js"], false));
+  for (const n of reachIn(w, "Committee section")) assert.equal(isWriteNode(by[n]), false, n);
+  assert.equal(by["Read captured"], undefined, "the report reads no capture");
+  assert.equal(JSON.stringify(by["Coverage contact reads"].parameters).includes("idProperty"), false, "by id only: no provider lookups");
+});
+
+test("glue: the coverage section counts what is stored (= coverageReport), and a failed read costs only this section", () => {
+  const by = Object.fromEntries(wfJson("funnel-workflow.json").nodes.map((n) => [n.name, n]));
+  const fx = coverageProvider(fixtureText);
+  const w = applyCoverage(seededWorld(), planCoverage({ ...seededWorld(), provider: fx, now: NOW }));
+  w.companies.push({ id: "99", properties: { domain: "realco-planted.com", name: "x", abm_target: "true" } });
+  const o = { "Run settings": { now: NOW }, "Committee section": { markdown: "# Funnel", committee: { x: 1 } } };
+  o["Find target accounts"] = { statusCode: 200, body: { total: w.companies.length, results: w.companies } };
+  o["Target ids"] = runCode(by["Target ids"].parameters.jsCode, o)[0];
+  o["Contacts of targets"] = { statusCode: 200, body: { results: o["Target ids"].ids.map((id) => ({ from: { id }, to: (w.companyContacts[id] || []).map((t) => ({ toObjectId: Number(t) })) })) } };
+  const reads = runCode(by["Coverage contact reads"].parameters.jsCode, o);
+  o["Coverage contact reads"] = reads;
+  o["Read coverage contacts"] = reads.map((r) => ({ statusCode: 200, body: { results: w.contacts.filter((c) => r.body.inputs.some((i) => i.id === c.id)) } }));
+  const out = runCode(by["Coverage section"].parameters.jsCode, o)[0];
+  const want = coverageReport({ ...w, now: NOW });
+  assert.deepEqual({ ...out.coverage, search_total: undefined, truncated: undefined }, { ...want, search_total: undefined, truncated: undefined });
+  assert.equal(out.coverage.skipped_non_demo, 1);
+  assert.deepEqual(recountCoverage(out.coverage_stored), want, "the rows it read, recounted in SQL");
+  assert.equal(JSON.stringify(out).includes("planted"), false);
+  assert.equal(out.committee.x, 1, "earlier sections passed on unchanged");
+  assert.match(out.markdown, /^# Funnel\n\n## Account coverage/);
+  assert.match(out.coverage_summary, /^Account coverage: 6 target accounts/);
+  const bad = runCode(by["Coverage section"].parameters.jsCode, { ...o, "Read coverage contacts": [{ statusCode: 502, body: {} }] })[0];
+  assert.deepEqual([bad.coverage, bad.coverage_error, bad.markdown], [null, "Read coverage contacts: HubSpot answered 502", "# Funnel"]);
+});
+
+// ---- Task 10: the seed's mark mode ----
+test("mark mode: { mark_targets } marks only demo companies on the asked domains, behind a write gate, and runs no job", () => {
+  assert.deepEqual(coverageSettings({ mark_targets: ["WWW.A.coverage.example.com", "realco-planted.com", "a.coverage.example.com"] }, NOW),
+    { mode: "mark_targets", write: true, now: NOW, now_iso: new Date(NOW).toISOString(), mark_targets: ["a.coverage.example.com"], refused: 1, cut: 0 });
+  assert.equal(coverageSettings({ mark_targets: [] }, NOW).mode, "mark_targets", "asking to mark never runs the job");
+  const w = wfJson("coverage-workflow.json");
+  const world = seededWorld();
+  world.companies = world.companies.map((c, i) => ({ ...c, properties: { ...c.properties, abm_target: i === 0 ? "true" : "" } }));
+  const ask = [...COVERAGE_DOMAINS, "realco-planted.com", "nobody.coverage.example.com"];
+  const run = (body) => {
+    const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+    const outputs = { "Test run": { body } };
+    outputs["Run settings"] = runCode(by["Run settings"].parameters.jsCode, outputs);
+    assert.equal(evalExpr(by["Mark targets?"].parameters.conditions.conditions[0].leftValue, outputs, outputs["Run settings"][0]), true);
+    const q = JSON.parse(evalExpr(by["Find companies to mark"].parameters.jsonBody, outputs));
+    const values = q.filterGroups[0].filters[0].values;
+    outputs["Find companies to mark"] = { statusCode: 200, body: { results: world.companies.filter((c) => values.includes(c.properties.domain)) } };
+    outputs["Plan marks"] = runCode(by["Plan marks"].parameters.jsCode, outputs);
+    return { values, plan: outputs["Plan marks"][0], gate: evalExpr(by["Marks?"].parameters.conditions.conditions[0].leftValue, outputs), outputs, by };
+  };
+  const r = run({ mark_targets: ask });
+  assert.ok(!r.values.includes("realco-planted.com"), "a real domain is never searched for");
+  assert.deepEqual([r.plan.updates.length, r.plan.already, r.plan.missing, r.plan.refused, r.gate], [5, 1, ["nobody.coverage.example.com"], 1, true]);
+  assert.ok(r.plan.updates.every((u) => u.properties.abm_target === "true"));
+  assert.match(JSON.stringify(JSON.parse(evalExpr(r.by["Mark targets"].parameters.jsonBody, r.outputs))), /"abm_target":"true"/);
+  assert.equal(run({ mark_targets: ask, dry_run: true }).gate, false, "a dry run marks nothing");
+  const sum = runCode(r.by["Marks summary"].parameters.jsCode, { ...r.outputs, "Mark targets": { status: "COMPLETE" } })[0];
+  assert.match(sum.summary, /^Mark target accounts: 7 demo domains asked \(1 non-demo refused\), 6 companies found, 5 marked, 1 already marked, 1 not found\.$/);
+});
+
+// ---- Task 10: the live script's offline plan and the AE pages ----
+const live = require("./coverage_live.js");
+
+test("coverage_live.js models the seeded world the tests use, and its demo story matches the fixture-world test", () => {
+  const strip = (w) => ({ ...w, contacts: w.contacts.map((c) => ({ ...c, properties: { ...c.properties, createdate: undefined } })) });
+  assert.deepEqual(strip(live.expectedWorld(NOW)), strip(seededWorld()));
+  const x = live.demoRuns();
+  assert.equal(x.later - x.now, 91 * DAY);
+  assert.ok(x.now < live.FIXTURE_LATER && x.later >= live.FIXTURE_LATER, "run 1 before the fixture's later date, run 4 on or after it");
+  assert.deepEqual([x.p2.counts.changes, x.p5.counts.changes], [0, 0]);
+  assert.deepEqual(x.requests.map((r) => [r.status, r.changed]), [[200, true], [200, true]]);
+  assert.deepEqual(live.statusesOf(x.p4)["ostlerby.coverage.example.com"], "filled,filled,left");
+});
+
+test("coverage_live.js plan: offline, run 1's expected seat outcomes, run 2 writes nothing, the fixture's date", () => {
+  const out = require("node:child_process").execFileSync(process.execPath, [path.join(__dirname, "coverage_live.js"), "plan"], { encoding: "utf8", env: { PATH: process.env.PATH } });
+  assert.match(out, /^offline clock: run 1 at 2026-12-07T04:00:00\.000Z, run 4 at 2027-03-08T04:00:00\.000Z/);
+  assert.match(out, /live run 1 must run before that date \(or pass a \{ "now" \} before it\)/);
+  assert.match(out, /\nrun 1: 6 target accounts; seats 13 filled, 2 unverified, 0 requested, 0 left, 3 gap \(3 fully covered\); 10 contacts added/);
+  assert.match(out, /\n {2}grisholt {5}sdr {12}gap, filled, gap\n/);
+  assert.match(out, /\nrun 2 writes nothing: 0 changes, 0 events\n/);
+  assert.match(out, /\nevery seat status appears across runs 1, 3 and 4: yes \(filled, unverified, requested, left, gap\)\n/);
+  const src = fs.readFileSync(path.join(__dirname, "coverage_live.js"), "utf8");
+  const planSrc = src.slice(src.indexOf("function plan()"), src.indexOf("// ---- network ----"));
+  assert.equal(/connect\(|env\.js|fetch\(/.test(planSrc), false, "plan reads no .env and calls nothing");
+  assert.match(src, /"x-capture-key": captureKey/, "the capture is called with the key's hash");
+  assert.match(src, /createHash\("sha256"\)\.update\(key\)/);
+});
+
+test("the AE pages: one per queue from the fixture world, every status at least once across them, reads only, clean words", () => {
+  const { renderAll } = require("./coverage_page.js");
+  const pages = renderAll();
+  assert.deepEqual(Object.keys(pages), ["enterprise_ae", "midmarket_ae", "smb_ae", "sdr"]);
+  const seen = new Set();
+  for (const [q, html] of Object.entries(pages)) {
+    assert.match(html, new RegExp(`<title>Account Coverage: ${q}</title>`));
+    assert.match(html, /<meta name="viewport"/);
+    assert.match(html, /<details><summary>Org chart: /, `${q}: an org chart under each account`);
+    for (const m of html.matchAll(/<td><span class="st st-(\w+)">/g)) seen.add(m[1]);
+    assert.equal(html.includes("planted"), false);
+    // the committed page is this render (node coverage_page.js)
+    assert.equal(fs.readFileSync(path.join(__dirname, "coverage-pages", `${q}.html`), "utf8").replace(/\r\n/g, "\n"), html, `${q}: run node coverage_page.js`);
+  }
+  assert.deepEqual([...seen].sort(), [...COVERAGE.statusOrder].sort(), "filled, unverified, requested, left and gap each appear in a seat cell");
+  assert.match(pages.sdr, /Open: Grisholt Foods economic buyer \(requested\), Grisholt Foods compliance owner \(gap\)\./);
+  assert.match(pages.enterprise_ae, /Edda Kowalczyk \(left\)/);
+  const src = fs.readFileSync(path.join(__dirname, "coverage_page.js"), "utf8");
+  assert.equal(/fetch\(|env\.js|https?:\/\//.test(src), false, "the page builder calls nothing");
+  const { scan, loadWords } = require("./words_check.js");
+  const words = loadWords(process.env.CRM_BANNED_WORDS || "/mnt/c/Users/Manveen/.config/hubspot-crm/banned-words.txt");
+  if (words !== null) assert.equal(scan(Object.keys(pages).map((q) => path.join(__dirname, "coverage-pages", `${q}.html`)), words).length, 0);
 });

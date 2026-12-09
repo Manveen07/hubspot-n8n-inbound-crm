@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account Coverage: smb_ae</title>
+<style>
+:root { --bg: #fbfaf8; --fg: #1d1d1b; --muted: #6b6a66; --line: #e4e1db; --card: #ffffff;
+  --filled: #2f6f5e; --unverified: #8a6a12; --requested: #3b5a9a; --left: #9a3b3b; --gap: #6b6a66; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161615; --fg: #ecebe7; --muted: #a3a19b; --line: #33322f; --card: #1e1e1c;
+  --filled: #6fbfa6; --unverified: #d8b552; --requested: #8fa9e0; --left: #e08f8f; --gap: #a3a19b; } }
+:root[data-theme="dark"] { --bg: #161615; --fg: #ecebe7; --muted: #a3a19b; --line: #33322f; --card: #1e1e1c;
+  --filled: #6fbfa6; --unverified: #d8b552; --requested: #8fa9e0; --left: #e08f8f; --gap: #a3a19b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.05rem; margin: 28px 0 8px; }
+.lede { margin: 0 0 8px; font-size: 1.05rem; }
+small, .muted { color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.92rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }
+thead th { white-space: nowrap; }
+.st { font-weight: 600; }
+.st-filled { color: var(--filled); } .st-unverified { color: var(--unverified); } .st-requested { color: var(--requested); }
+.st-left { color: var(--left); } .st-gap { color: var(--gap); }
+.who { font-size: 0.88rem; }
+details { border-top: 1px solid var(--line); padding: 10px 0; }
+summary { cursor: pointer; font-weight: 600; }
+ul.tree, ul.tree ul { padding-left: 18px; margin: 6px 0; }
+code { font-size: 0.88em; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>Account coverage: smb_ae</h1>
+<p class="lede">1 target account, 1 of 3 seats filled. Open: Marrowfield Retail operational owner (unverified), Marrowfield Retail compliance owner (gap).</p>
+<p class="muted">As the nightly run leaves the accounts after two AE requests (run 3 of the demo). Made-up companies and people from the demo's people fixture, not real records.</p>
+<div class="scroll"><table><thead><tr><th>Account</th><th>Economic buyer</th><th>Operational owner</th><th>Compliance owner</th></tr></thead><tbody><tr><th scope="row">Marrowfield Retail<br><small>marrowfield.committee.example.com</small></th><td><span class="st st-filled">Filled</span><br><span class="who">Bram Ellery</span></td><td><span class="st st-unverified">Unverified</span><br><span class="who">Juno Pratley (email unknown)</span></td><td><span class="st st-gap">Gap</span></td></tr></tbody></table></div>
+<details><summary>Org chart: Marrowfield Retail</summary><ul class="tree"><li>Bram Ellery <small>Founder, economic buyer</small><ul><li>Juno Pratley <small>VP of Sales, operational owner</small></li></ul></li><li>Ruth Calloway <small>Head of Sales</small></li></ul></details>
+<details><summary>91 days later (run 4): 1 target account, 1 of 3 seats filled. Open: Marrowfield Retail operational owner (unverified), Marrowfield Retail compliance owner (gap).</summary>
+<p class="muted">Emails rechecked, one person moved company, one new hire found.</p>
+<div class="scroll"><table><thead><tr><th>Account</th><th>Economic buyer</th><th>Operational owner</th><th>Compliance owner</th></tr></thead><tbody><tr><th scope="row">Marrowfield Retail<br><small>marrowfield.committee.example.com</small></th><td><span class="st st-filled">Filled</span><br><span class="who">Bram Ellery</span></td><td><span class="st st-unverified">Unverified</span><br><span class="who">Juno Pratley (email unknown)</span></td><td><span class="st st-gap">Gap</span></td></tr></tbody></table></div>
+<details><summary>Org chart: Marrowfield Retail</summary><ul class="tree"><li>Bram Ellery <small>Founder, economic buyer</small><ul><li>Juno Pratley <small>VP of Sales, operational owner</small></li></ul></li><li>Ruth Calloway <small>Head of Sales</small></li></ul></details>
+</details>
+<details><summary>Ask for a seat to be filled</summary>
+<p>POST to the rep decision webhook (header <code>x-demo-key</code>), one change per call:</p>
+<p><code>{&quot;company_domain&quot;:&quot;marrowfield.committee.example.com&quot;,&quot;seat&quot;:&quot;economic_buyer&quot;,&quot;action&quot;:&quot;fill_request&quot;}</code></p>
+<p>The seat shows "Requested" until the next nightly run fills it. A seat already filled or already requested answers 200 with no change.</p>
+</details>
+<details><summary>What the statuses mean</summary>
+<ul><li><span class="st st-filled">Filled</span>: someone holds the seat and their work email was checked valid in the last 90 days.</li><li><span class="st st-unverified">Unverified</span>: someone holds the seat, but their email is catch-all, unknown or not checked lately: signals only, no sequence.</li><li><span class="st st-requested">Requested</span>: an AE asked for the seat to be filled; the next nightly run fills it first.</li><li><span class="st st-left">Left</span>: the person who held the seat left the company; nobody has replaced them yet.</li><li><span class="st st-gap">Gap</span>: nobody holds the seat.</li></ul>
+<p>When two apply to one seat, the first in this list wins.</p>
+<p>Seats: Economic buyer (buying role BUDGET_HOLDER (finance exec or VP); or DECISION_MAKER with the founder function at a company under 200 staff); Operational owner (buying role DECISION_MAKER with the sales or revenue operations function (CRO, VP of Sales, VP Revenue Operations, COO)); Compliance owner (buying role LEGAL_AND_COMPLIANCE).</p>
+</details>
+</main>
+</body>
+</html>

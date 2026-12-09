@@ -51,7 +51,7 @@ const NOBODY = "nobody@not-a-demo.invalid"; // the reserved .invalid domain: no 
 const ANSWER_MIN = { positive: 240, info_request: 240, neutral: 1440 };
 const WINDOW_DAYS = 7;
 // the funnel workflow's search and batch-read nodes (funnel_live.js READ_NODES; funnel_live.js reads .env when required)
-const REPORT_READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks", "Find open deals", "Companies of deals", "Contacts of deals", "Read deal companies", "Contacts of companies", "Read committee contacts"];
+const REPORT_READ_NODES = ["Count contacts", "Find contacts", "Read links", "Read records", "Find outbound contacts", "Read outbound contacts", "Outbound task links", "Read outbound tasks", "Find open deals", "Companies of deals", "Contacts of deals", "Read deal companies", "Contacts of companies", "Read committee contacts", "Find target accounts", "Contacts of targets", "Read coverage contacts"];
 
 const sameList = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const lines = (s) => String(s ?? "").split("\n").map((l) => l.trim()).filter(Boolean);

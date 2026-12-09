@@ -661,10 +661,15 @@ test("outcome codes never collide with reject reasons, and the decision workflow
   assert.deepEqual(Object.keys(HANDOFF.outcomes).filter((o) => o in DECISION.reasons), []);
   const w = JSON.parse(fs.readFileSync(path.join(__dirname, "decision-workflow.json"), "utf8"));
   const next = (n, i = 0) => (w.connections[n]?.main?.[i] || []).map((c) => c.node);
-  assert.deepEqual(next("Key ok?"), ["Hand-off outcome?"]);
-  // feature 10 put the buying-role branch in between: a body with no handoff_id / outcome and no buying_role still reaches the inbound path
+  // feature 11 checks one change per call first, then the same branches in order
+  assert.deepEqual(next("Key ok?"), ["One kind"]);
+  assert.deepEqual(next("One change?"), ["Hand-off outcome?"]);
+  // feature 10 put the buying-role branch in between, feature 11 the seat and fill-request branches: a body with none of
+  // handoff_id / outcome / buying_role / seat / action still reaches the inbound path
   assert.deepEqual(next("Hand-off outcome?", 1), ["Buying role?"]);
-  assert.deepEqual(next("Buying role?", 1), ["Check decision"], "the inbound path is untouched");
+  assert.deepEqual(next("Buying role?", 1), ["Seat?"]);
+  assert.deepEqual(next("Seat?", 1), ["Fill request?"]);
+  assert.deepEqual(next("Fill request?", 1), ["Check decision"], "the inbound path is untouched");
   assert.equal(w.nodes.find((n) => n.name === "Decide outcome").parameters.jsCode, pureHandoff() + "\n" + glueText("handoff_outcome_glue.js"));
   assert.deepEqual(next("Update hand-off contact"), ["Build outcome response"]);
   onlyHubSpot("decision-workflow.json", ["Read hand-off contact", "Read hand-off tasks", "Complete hand-off tasks", "Create referral task", "Update hand-off contact"]);
