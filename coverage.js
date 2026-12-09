@@ -3,13 +3,12 @@
 // file into one Code node. Private helpers here are prefixed cv: they share that node with hygiene.js and committee.js.
 // Design: docs/specs/2026-12-05-account-coverage-design.md. Seats: seats.json.
 
-/* global titleRole, parseRoles, isDemoDomain, isDemoEmail, functionOf, COVERAGE_SEATS */
+/* global titleRole, parseRoles, isDemoDomain, isDemoEmail, functionOf, seniorityOf, HYGIENE, COMMITTEE, COVERAGE_SEATS */
 // feature 10's title rule and demo guard. In n8n hygiene.js and committee.js sit above this file in the same Code node, so
 // titleRole is defined and the requires below never run; in Node (the tests) they load the files.
 const CVC = typeof titleRole === "function"
-  ? { titleRole, parseRoles, isDemoDomain, isDemoEmail, functionOf }
+  ? { titleRole, parseRoles, isDemoDomain, isDemoEmail, functionOf, seniorityOf, HYGIENE, COMMITTEE }
   : { ...require("./hygiene.js"), ...require("./committee.js") };
-const SEATS = typeof COVERAGE_SEATS !== "undefined" ? COVERAGE_SEATS : require("./seats.json");
 
 const COVERAGE = {
   targetField: "abm_target", // the company checkbox that marks a target account (Task 11 may switch it to hs_is_target_account)
@@ -27,6 +26,94 @@ const COVERAGE = {
   reportDays: 7, // the weekly report counts emails rechecked in this many days
 };
 const CV_DAY = 864e5;
+
+// ---- the seats file (seats.json): validated on load; another seller swaps in their own with useSeats ----
+// A seat: { id, label, role (the hs_buying_role a created holder gets), rule (plain words), match: [clause, ...] }; the first
+// clause that fits gives the seat. A clause needs `role` or `title_any`, and every key it has must hold:
+//   role           the contact's buying role (stored hs_buying_role, else feature 10's title rule) includes it
+//   functions      functionOf(title) is one of these (hygiene.js functions)
+//   smallCompany   true: the company has fewer than COVERAGE.smallCompany staff
+//   title_any      the job title matches one of these regex sources (case-insensitive)
+//   title_none     the job title matches none of these
+//   min_seniority  seniorityOf(title) is at least this: ic < manager < director < vp < exec
+const CV_SEAT_KEYS = ["id", "label", "role", "rule", "match"];
+const CV_CLAUSE_KEYS = ["role", "functions", "smallCompany", "title_any", "title_none", "min_seniority"];
+const CV_RANKS = ["ic", "manager", "director", "vp", "exec"]; // student and unknown rank below ic
+const CV_RE = {};
+
+function cvRe(src) {
+  return CV_RE[src] || (CV_RE[src] = new RegExp(src, "i"));
+}
+
+function cvRank(sen) {
+  return CV_RANKS.indexOf(sen);
+}
+
+/** @returns {string[]} what is wrong with a seats file (empty when it is valid) */
+function validateSeats(list) {
+  if (!Array.isArray(list) || !list.length) return ["the seats file must be a non-empty JSON list of seats"];
+  const errors = [];
+  const ids = new Set();
+  const roles = CVC.COMMITTEE.roles;
+  const fns = CVC.HYGIENE.functions;
+  list.forEach((seat, i) => {
+    if (!seat || typeof seat !== "object" || Array.isArray(seat)) return errors.push(`seat ${i + 1}: must be an object`);
+    const id = cvStr(seat.id);
+    const at = `seat ${/^[a-z][a-z0-9_]*$/.test(id) ? id : JSON.stringify(seat.id ?? i + 1)}`;
+    const err = (m) => errors.push(`${at}: ${m}`);
+    for (const k of Object.keys(seat)) if (!CV_SEAT_KEYS.includes(k)) err(`unknown key "${k}" (allowed: ${CV_SEAT_KEYS.join(", ")})`);
+    if (!/^[a-z][a-z0-9_]*$/.test(id)) err("id must be lowercase letters, digits and _, starting with a letter");
+    else if (ids.has(id)) err("id used twice");
+    ids.add(id);
+    if (!cvStr(seat.label)) err("label is required");
+    if (!cvStr(seat.rule)) err("rule (the seat's rule in plain words) is required");
+    if (!roles.includes(seat.role)) err(`role "${seat.role ?? ""}" is not a HubSpot buying role (${roles.join(", ")})`);
+    if (!Array.isArray(seat.match) || !seat.match.length) return err("no rule (match needs at least one entry)");
+    seat.match.forEach((c, j) => {
+      const cerr = (m) => errors.push(`${at}, match ${j + 1}: ${m}`);
+      if (!c || typeof c !== "object" || Array.isArray(c)) return cerr("must be an object");
+      for (const k of Object.keys(c)) if (!CV_CLAUSE_KEYS.includes(k)) cerr(`unknown key "${k}" (allowed: ${CV_CLAUSE_KEYS.join(", ")})`);
+      if (!("role" in c) && !("title_any" in c)) cerr("no rule (give role or title_any)");
+      if ("role" in c && !roles.includes(c.role)) cerr(`role "${c.role}" is not a HubSpot buying role`);
+      if ("functions" in c) {
+        if (!Array.isArray(c.functions) || !c.functions.length) cerr(`functions must be a non-empty list of ${fns.join(", ")}`);
+        else for (const f of c.functions) if (!fns.includes(f)) cerr(`functions: "${f}" is not one of ${fns.join(", ")}`);
+      }
+      if ("smallCompany" in c && typeof c.smallCompany !== "boolean") cerr("smallCompany must be true or false");
+      for (const k of ["title_any", "title_none"]) {
+        if (!(k in c)) continue;
+        if (!Array.isArray(c[k]) || !c[k].length || c[k].some((x) => typeof x !== "string" || !x)) {
+          cerr(`${k} must be a non-empty list of regex strings`);
+          continue;
+        }
+        for (const src of c[k]) {
+          try {
+            new RegExp(src, "i");
+          } catch {
+            cerr(`${k} ${JSON.stringify(src)} is not a valid regex`);
+          }
+        }
+      }
+      if ("min_seniority" in c && !CV_RANKS.includes(c.min_seniority)) cerr(`min_seniority must be one of ${CV_RANKS.join(", ")}`);
+    });
+  });
+  return errors;
+}
+
+function cvCheckedSeats(list) {
+  const errors = validateSeats(list);
+  if (errors.length) throw new Error(`seats file: ${errors.join("; ")}`);
+  return list.map((s) => ({ ...s, match: s.match.map((c) => ({ ...c })) }));
+}
+
+const SEATS = cvCheckedSeats(typeof COVERAGE_SEATS !== "undefined" ? COVERAGE_SEATS : require("./seats.json"));
+
+/** another seller's seats: validated (a bad file throws and changes nothing), then they replace SEATS in place */
+function useSeats(list) {
+  const next = cvCheckedSeats(list);
+  SEATS.splice(0, SEATS.length, ...next);
+  return SEATS;
+}
 
 function cvStr(v) {
   return typeof v === "string" ? v.trim() : v === null || v === undefined ? "" : String(v).trim();
@@ -61,28 +148,39 @@ function cvRoles(contact) {
   return { roles: t.role ? [t.role] : [], from: "title rule" };
 }
 
-function cvClauseFits(clause, roles, fn, staff) {
-  if (!roles.includes(clause.role)) return false;
-  if (clause.functions && !clause.functions.includes(fn)) return false;
-  if (clause.smallCompany && !(staff < COVERAGE.smallCompany)) return false; // an unknown staff count is not small
-  return true;
+// x: { roles, fn, staff, title, sen }. Returns the title_any source that matched ("" when the clause has none), or null.
+function cvClauseFits(clause, x) {
+  if (clause.role && !x.roles.includes(clause.role)) return null;
+  if (clause.functions && !clause.functions.includes(x.fn)) return null;
+  if (clause.smallCompany && !(x.staff < COVERAGE.smallCompany)) return null; // an unknown staff count is not small
+  if (clause.min_seniority && cvRank(x.sen) < cvRank(clause.min_seniority)) return null;
+  if (clause.title_none && clause.title_none.some((src) => cvRe(src).test(x.title))) return null;
+  if (!clause.title_any) return "";
+  const hit = clause.title_any.find((src) => cvRe(src).test(x.title));
+  return hit === undefined ? null : hit;
 }
 
 /** @returns {{ seats: string[], why: string }} the seats this contact holds at this company */
 function seatsOf(contact, company) {
   if (cvProp(contact, "committee_seat_source") === "rep") return { seats: cvList(cvProp(contact, "committee_seat")), why: "set by a rep" };
   const { roles, from } = cvRoles(contact);
-  const fn = CVC.functionOf(cvProp(contact, "jobtitle"));
+  const title = cvProp(contact, "jobtitle");
   const raw = cvProp(company, "numberofemployees");
-  const staff = raw === "" ? NaN : Number(raw);
+  const x = { roles, fn: CVC.functionOf(title), staff: raw === "" ? NaN : Number(raw), title, sen: CVC.seniorityOf(title) };
   const seats = [];
   const why = [];
   for (const seat of SEATS) {
-    const hit = seat.match.find((c) => cvClauseFits(c, roles, fn, staff));
+    let words = null;
+    const hit = seat.match.find((c) => (words = cvClauseFits(c, x)) !== null);
     if (!hit) continue;
     seats.push(seat.id);
-    const extra = [hit.functions ? `function ${fn}` : "", hit.smallCompany ? `${staff} staff` : ""].filter(Boolean).join(", ");
-    why.push(`${seat.id}: ${hit.role}${extra ? `, ${extra}` : ""} (${from})`);
+    const extra = [
+      hit.functions ? `function ${x.fn}` : "",
+      hit.smallCompany ? `${x.staff} staff` : "",
+      words ? `title matches /${words}/` : "",
+      hit.min_seniority ? x.sen : "",
+    ].filter(Boolean).join(", ");
+    why.push(`${seat.id}: ${[hit.role, extra].filter(Boolean).join(", ")} (${hit.role ? from : "title words"})`);
   }
   return { seats: seats.sort(), why: why.join("; ") };
 }
@@ -715,7 +813,7 @@ function captureEvents(held = [], body = {}, now = Date.now()) {
 
 if (typeof module !== "undefined")
   module.exports = {
-    COVERAGE, SEATS, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
+    COVERAGE, SEATS, validateSeats, useSeats, seatsOf, isVerified, emailState, seatStatus, accountCoverage, cleanReportsTo, orgChart,
     newContactProps, planCoverage, coverageSummary, coverageSettings, planTargetMarks, coverageReportLine,
     decisionKind, validateFillRequest, planFillRequest, validateSeatOverride, planSeatOverride,
     coverageReport, coverageMarkdown, coverageStored, captureEvents,

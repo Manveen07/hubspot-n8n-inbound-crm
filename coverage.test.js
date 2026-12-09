@@ -1317,3 +1317,68 @@ test("the AE pages: one per queue from the fixture world, every status at least 
   const words = loadWords(process.env.CRM_BANNED_WORDS || "/mnt/c/Users/Manveen/.config/hubspot-crm/banned-words.txt");
   if (words !== null) assert.equal(scan(Object.keys(pages).map((q) => path.join(__dirname, "coverage-pages", `${q}.html`)), words).length, 0);
 });
+
+// ---- porting: seats defined by title words (another seller's seats.json) ----
+test("seats file: the demo seats.json is valid; unknown keys, a bad regex, a seat with no rule and bad values are clear errors", () => {
+  const { validateSeats } = require("./coverage.js");
+  assert.deepEqual(validateSeats(require("./seats.json")), []);
+  const ok = { id: "x_owner", label: "X owner", role: "DECISION_MAKER", rule: "x", match: [{ title_any: ["\\bx\\b"] }] };
+  assert.deepEqual(validateSeats([ok]), []);
+  const errs = (seat) => validateSeats([seat]).join(" | ");
+  assert.match(errs({ ...ok, colour: "red" }), /seat x_owner: unknown key "colour"/);
+  assert.match(errs({ ...ok, match: [{ title_any: ["x"], titles: ["y"] }] }), /seat x_owner, match 1: unknown key "titles"/);
+  assert.match(errs({ ...ok, match: [{ title_any: ["(unclosed"] }] }), /seat x_owner, match 1: title_any "\(unclosed" is not a valid regex/);
+  assert.match(errs({ ...ok, match: [{ title_any: ["x"], title_none: ["[z"] }] }), /title_none "\[z" is not a valid regex/);
+  assert.match(errs({ ...ok, match: [] }), /seat x_owner: no rule \(match needs at least one entry\)/);
+  assert.match(errs({ ...ok, match: undefined }), /seat x_owner: no rule/);
+  assert.match(errs({ ...ok, match: [{ min_seniority: "director" }] }), /seat x_owner, match 1: no rule \(give role or title_any\)/);
+  assert.match(errs({ ...ok, match: [{ title_any: [] }] }), /title_any must be a non-empty list of regex strings/);
+  assert.match(errs({ ...ok, match: [{ title_any: "x" }] }), /title_any must be a non-empty list of regex strings/);
+  assert.match(errs({ ...ok, match: [{ title_any: ["x"], min_seniority: "boss" }] }), /min_seniority must be one of ic, manager, director, vp, exec/);
+  assert.match(errs({ ...ok, match: [{ role: "KINGMAKER" }] }), /match 1: role "KINGMAKER" is not a HubSpot buying role/);
+  assert.match(errs({ ...ok, role: "KINGMAKER" }), /seat x_owner: role "KINGMAKER" is not a HubSpot buying role/);
+  assert.match(errs({ ...ok, match: [{ role: "DECISION_MAKER", functions: ["astrology"] }] }), /functions: "astrology" is not one of/);
+  assert.match(errs({ ...ok, id: "X Owner" }), /seat "X Owner": id must be lowercase letters, digits and _/);
+  assert.match(errs({ ...ok, label: "" }), /seat x_owner: label is required/);
+  assert.match(validateSeats([ok, ok]).join(" | "), /seat x_owner: id used twice/);
+  assert.match(validateSeats({}).join(" | "), /the seats file must be a non-empty JSON list of seats/);
+  assert.match(validateSeats([]).join(" | "), /the seats file must be a non-empty JSON list of seats/);
+});
+
+const OTHER_SEATS = [
+  { id: "it_owner", label: "IT owner", role: "DECISION_MAKER", rule: "the most senior IT title, director or above",
+    match: [{ title_any: ["\\b(cio|cto)\\b", "information technology", "\\bit\\b"], title_none: ["assistant", "\\bto the\\b"], min_seniority: "director" }] },
+  { id: "budget_owner", label: "Budget owner", role: "BUDGET_HOLDER", rule: "a finance title at VP or above",
+    match: [{ title_any: ["financ", "\\bcfo\\b"], min_seniority: "vp" }] },
+  { id: "legal_owner", label: "Legal owner", role: "LEGAL_AND_COMPLIANCE", rule: "a legal title with the legal buying role",
+    match: [{ role: "LEGAL_AND_COMPLIANCE", title_any: ["counsel"] }] },
+];
+
+test("seats by title words: another seller's seats defined only by title_any, title_none and min_seniority", () => {
+  const { useSeats } = require("./coverage.js");
+  const demo = require("./seats.json");
+  try {
+    useSeats(OTHER_SEATS);
+    assert.deepEqual(SEATS.map((s) => s.id), ["it_owner", "budget_owner", "legal_owner"]);
+    assert.deepEqual(seatOf("Chief Information Officer"), [], "no title word matched: information officer is not 'information technology'");
+    assert.deepEqual(seatOf("CIO"), ["it_owner"]);
+    assert.deepEqual(seatOf("Director of Information Technology"), ["it_owner"], "case-insensitive");
+    assert.deepEqual(seatOf("Head of IT"), ["it_owner"], "head is director level");
+    assert.deepEqual(seatOf("IT Manager"), [], "manager is below min_seniority director");
+    assert.deepEqual(seatOf("Executive Assistant to the CIO"), [], "title_none wins");
+    assert.deepEqual(seatOf("VP Finance"), ["budget_owner"]);
+    assert.deepEqual(seatOf("Finance Director"), [], "director is below vp");
+    assert.deepEqual(seatOf("General Counsel"), ["legal_owner"], "role and title words both required");
+    assert.deepEqual(seatOf("Head of Legal"), [], "the role fits but no title word");
+    assert.deepEqual(seatOf("Sales Manager", 500, { hs_buying_role: "DECISION_MAKER" }), [], "a stored role alone fills no title-word seat");
+    assert.match(seatsOf(ct("1", "a@x.example.com", "CTO"), co(500)).why, /^it_owner: title matches \/\\b\(cio\|cto\)\\b\/, exec \(title words\)$/);
+    assert.deepEqual(newContactProps({ email: "a@x.example.com", jobtitle: "CTO", email_status: "valid" }, ["it_owner"], NOW).hs_buying_role, "DECISION_MAKER;INFLUENCER",
+      "the seat's role plus feature 10's title rule (builder call 2)");
+    assert.throws(() => useSeats([{ id: "bad" }]), /seats file: seat bad: label is required/);
+    assert.deepEqual(SEATS.map((s) => s.id), ["it_owner", "budget_owner", "legal_owner"], "a bad file changes nothing");
+  } finally {
+    useSeats(demo);
+  }
+  assert.deepEqual(SEATS.map((s) => s.id), ["economic_buyer", "operational_owner", "compliance_owner"]);
+  assert.deepEqual(seatOf("VP of Sales"), ["operational_owner"], "the demo seats are back");
+});
