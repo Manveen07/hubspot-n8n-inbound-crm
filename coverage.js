@@ -226,9 +226,11 @@ function newContactProps(person, seats, now = Date.now()) {
 
 // reads: companies (with abm_target, domain, numberofemployees, account_queue, coverage_requested), contacts (every contact the run
 // read: emails of contacts anywhere block a create), companyContacts (company id -> contact ids), provider ({ findPeople,
-// verifyEmail, currentCompany }), captured (the targeting events the capture workflow holds: { contact_id, seat }).
-// Order: job change, email recheck, fill (requested seats first), reporting lines, seats, targeting.
-function planCoverage({ companies = [], contacts = [], companyContacts = {}, provider, captured = [], now = Date.now(), dry_run = false }) {
+// verifyEmail, currentCompany }), captured (the targeting events the capture workflow holds: { contact_id, seat }),
+// contactCompanies (contact id -> company ids, read for the contacts found by email that no target account lists; a contact
+// missing from it was not read, so it is never linked).
+// Order: repair links, job change, email recheck, fill (requested seats first), reporting lines, seats, targeting.
+function planCoverage({ companies = [], contacts = [], companyContacts = {}, contactCompanies = {}, provider, captured = [], now = Date.now(), dry_run = false }) {
   const iso = new Date(now).toISOString();
   const skipped = { non_demo_companies: 0, non_demo_contacts: new Set(), non_demo_people: new Set() };
   const byId = Object.fromEntries(contacts.map((c) => [String(c.id), c]));
@@ -259,6 +261,25 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, pro
     accts.push({ company: { ...co, properties: { ...(co.properties || {}) } }, domain, people, found: null });
   }
   const found = (a) => a.found || (a.found = provider.findPeople(a.domain, now) || []);
+
+  // 0. repair: a contact the job created whose company link then failed exists unlinked, and the duplicate guard would block it
+  // for good. A demo contact the provider lists at this account, on the account's own domain, read with no company at all, is
+  // linked to it now (the company exists, so this is company first) and counts for its seat like any other contact.
+  const listed = new Set(Object.values(companyContacts).flat().map(String));
+  const byMail = Object.fromEntries(contacts.map((c) => [cvEmail(c), c]));
+  const links = [];
+  for (const a of accts)
+    for (const person of found(a)) {
+      const email = cvStr(person.email).toLowerCase();
+      const c = byMail[email];
+      if (!c || !CVC.isDemoEmail(email) || email.split("@")[1] !== a.domain) continue;
+      const id = String(c.id);
+      const cos = contactCompanies[id];
+      if (seen.has(id) || listed.has(id) || !Array.isArray(cos) || cos.length) continue;
+      seen.add(id);
+      a.people.push({ id, company_id: String(a.company.id), isNew: false, before: c.properties || {}, properties: { ...(c.properties || {}) } });
+      links.push({ company_id: String(a.company.id), contact_id: id });
+    }
   const seatsNow = (a, w) => (cvLeft(w) ? [] : seatsOf(w, a.company).seats);
   const state = (a, seatId) => {
     const holders = a.people.filter((w) => seatsNow(a, w).includes(seatId));
@@ -427,6 +448,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, pro
     fully_covered: accounts.filter((a) => Object.values(a.seats).every((s) => s.status === "filled")).length,
     creates: outCreates.length,
     creates_cut,
+    relinked: links.length,
     left_people,
     rechecked: recheck.length,
     rechecks_cut: due.length - recheck.length,
@@ -435,10 +457,11 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, pro
     company_updates: company_updates.length,
     events: events.length,
   };
-  counts.changes = counts.creates + counts.updates + counts.company_updates;
+  counts.changes = counts.creates + counts.relinked + counts.updates + counts.company_updates;
   return {
     accounts,
     creates: outCreates,
+    links,
     updates,
     company_updates,
     events,
@@ -454,6 +477,7 @@ function coverageSummary(p, iso) {
   return (
     `Account coverage ${iso}: ${c.target_accounts} target accounts; seats ${s.filled} filled, ${s.unverified} unverified, ${s.requested} requested, ` +
     `${s.left} left, ${s.gap} gap (${c.fully_covered} fully covered); ${c.creates} contacts added (${c.creates_cut} over the cap), ` +
+    `${c.relinked} unlinked contacts linked to their company, ` +
     `${c.left_people} marked left, ${c.rechecked} emails rechecked (${c.rechecks_cut} left for the next run), ${c.updates} contacts updated, ` +
     `${c.events} targeting events; skipped ${p.skipped.non_demo_companies} non-demo companies, ${p.skipped.non_demo_contacts} non-demo contacts, ` +
     `${p.skipped.non_demo_people} non-demo people.`

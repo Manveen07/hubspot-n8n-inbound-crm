@@ -211,6 +211,7 @@ function applyCoverage(w, p) {
   const upd = Object.fromEntries(p.updates.map((u) => [u.id, u]));
   w.contacts = w.contacts.map((x) => (upd[x.id] ? { ...x, properties: { ...x.properties, ...upd[x.id].properties, ...(upd[x.id].targeting || {}) } } : x));
   for (const u of p.updates) for (const e of u.events) w.captured.push({ contact_id: u.id, seat: e.seat });
+  for (const l of p.links || []) w.companyContacts[l.company_id].push(l.contact_id);
   const cu = Object.fromEntries(p.company_updates.map((u) => [u.id, u.properties]));
   w.companies = w.companies.map((x) => (cu[x.id] ? { ...x, properties: { ...x.properties, ...cu[x.id] } } : x));
   return w;
@@ -250,7 +251,8 @@ test("run 1: the company is linked company first (an existing company, never a n
     assert.ok(["21", "22", "23", "24"].includes(c.company_id), "an existing target company");
     assert.equal("company" in c.properties, false, "no company name on the contact: HubSpot links, never creates");
   }
-  assert.deepEqual(Object.keys(p).sort(), ["accounts", "company_updates", "counts", "creates", "dry_run", "events", "skipped", "updates"], "no company creates, moves or deletes");
+  assert.deepEqual(Object.keys(p).sort(), ["accounts", "company_updates", "counts", "creates", "dry_run", "events", "links", "skipped", "updates"], "no company creates, moves or deletes");
+  assert.deepEqual(p.links, [], "nothing to repair on a first run");
 });
 
 test("a created contact: seat, the title rule's role plus the seat's role, enrichment source, email status, cleaned manager", () => {
@@ -414,7 +416,7 @@ test("settings and summary: {} runs now and writes, dry_run plans only, now move
   assert.equal(
     coverageSummary(p, new Date(NOW).toISOString()),
     "Account coverage 2026-12-07T04:00:00.000Z: 4 target accounts; seats 9 filled, 1 unverified, 0 requested, 0 left, 2 gap (2 fully covered); " +
-      "3 contacts added (0 over the cap), 0 marked left, 1 emails rechecked (0 left for the next run), 7 contacts updated, 10 targeting events; " +
+      "3 contacts added (0 over the cap), 0 unlinked contacts linked to their company, 0 marked left, 1 emails rechecked (0 left for the next run), 7 contacts updated, 10 targeting events; " +
       "skipped 1 non-demo companies, 1 non-demo contacts, 1 non-demo people.",
   );
 });
@@ -839,7 +841,7 @@ test("the coverage workflow: this folder's code, 04:00 schedule plus a test webh
   }
   const writers = w.nodes.filter(isCoverageWrite).map((n) => n.name).sort();
   assert.deepEqual(writers, ["Associate companies", "Create contacts", "Post events", "Update companies", "Update contacts", "Write targeting"]);
-  const gates = { "Updates?": "Update batches", "Creates?": "Create contacts", "Post events?": "Post events", "Targeting?": "Targeting batches", "Company updates?": "Company batches" };
+  const gates = { "Updates?": "Update batches", "Creates?": "Create contacts", "Links?": "Associate companies", "Post events?": "Post events", "Targeting?": "Targeting batches", "Company updates?": "Company batches" };
   for (const [gate, first] of Object.entries(gates)) {
     assert.deepEqual(next(gate), [first], gate);
     assert.match(JSON.stringify(by[gate].parameters), /\$\(\\"Plan\\"\)\.first\(\)\.json\.write &&/, gate);
@@ -856,7 +858,8 @@ test("the coverage workflow: this folder's code, 04:00 schedule plus a test webh
   assert.deepEqual(next("Plan"), ["Creates?"]);
   assert.deepEqual(next("Events"), ["Post events?"]);
   assert.deepEqual(next("Create contacts"), ["Link created"]);
-  assert.deepEqual(next("Link created"), ["Associate companies"]);
+  assert.deepEqual(next("Link created"), ["Company links"]);
+  assert.deepEqual(next("Company links"), ["Links?"]);
   assert.ok(reachIn(w, "Associate companies").has("Post events"));
   assert.ok(reachIn(w, "Post events").has("Write targeting"));
   assert.ok(!reachIn(w, "Write targeting").has("Post events"));
@@ -890,6 +893,10 @@ function fakeServices(w, opts = {}) {
     "Read contacts": (items) => items.map((b) => {
       const found = b.idProperty === "email" ? b.inputs.map((i) => byEmail(i.id)).filter(Boolean) : b.inputs.map((i) => w.contacts.find((c) => c.id === i.id)).filter(Boolean);
       return { statusCode: found.length === b.inputs.length ? 200 : 207, body: { results: found } };
+    }),
+    "Companies of found": (items) => items.map((b) => {
+      const of = (id) => Object.entries(w.companyContacts).filter(([, cs]) => cs.map(String).includes(String(id))).map(([co]) => co);
+      return { statusCode: 200, body: { results: b.inputs.filter((i) => of(i.id).length).map((i) => ({ from: { id: i.id }, to: of(i.id).map((co) => ({ toObjectId: Number(co) })) })) } };
     }),
     "Update contacts": (items) => items.map((it) => (sent.push(["Update contacts", it.inputs]), { status: "COMPLETE", results: it.inputs })),
     "Create contacts": (items) => items.map((it) => {
@@ -1024,4 +1031,74 @@ test("run 2 through the workflow writes nothing; { now } moves the clock", () =>
   const later = runWorkflow(w, { dry_run: true, now: LATER }, world);
   assert.equal(later.summary.now, new Date(LATER).toISOString());
   assert.ok(later.summary.counts.rechecked > 0 && later.summary.counts.left_people === 1);
+});
+
+// ---- fix B: a contact whose company link failed after its create is repaired on the next run ----
+function brokenLinkWorld() {
+  const fx = coverageProvider(fixtureText);
+  const w = applyCoverage(seededWorld(), planCoverage({ ...seededWorld(), provider: fx, now: NOW }));
+  // the link for petra failed after her create: the workflow stopped there, so she has no company, no targeting and no event
+  const petra = w.contacts.find((c) => c.properties.email === "petra@grisholt.coverage.example.com");
+  const gris = w.companies.find((c) => c.properties.domain === "grisholt.coverage.example.com");
+  w.companyContacts[gris.id] = w.companyContacts[gris.id].filter((id) => id !== petra.id);
+  w.contacts = w.contacts.map((c) => (c.id === petra.id ? { ...c, properties: { ...c.properties, targeting: "", targeting_event_at: "" } } : c));
+  w.captured = w.captured.filter((e) => e.contact_id !== petra.id);
+  return { w, petra, gris, fx };
+}
+
+test("fix B: an unlinked demo contact found by email, on the target's domain, is linked to that company and holds its seat", () => {
+  const { w, petra, gris, fx } = brokenLinkWorld();
+  const run = (extra) => planCoverage({ ...w, ...extra, provider: fx, now: NOW + 3600e3 });
+  const seat = (p) => p.accounts.find((a) => a.id === gris.id).seats.operational_owner;
+  // its company links were not read (or it has one): left alone, never created again, the seat stays a gap
+  for (const contactCompanies of [undefined, { [petra.id]: ["999"] }]) {
+    const p = run({ contactCompanies });
+    assert.deepEqual([p.links, p.creates.length, seat(p).status], [[], 0, "gap"], JSON.stringify(contactCompanies));
+  }
+  const p = run({ contactCompanies: { [petra.id]: [] } });
+  assert.deepEqual(p.links, [{ company_id: gris.id, contact_id: petra.id }], "company first: from the existing company to the contact");
+  assert.equal(p.creates.length, 0, "never a second contact");
+  assert.deepEqual([seat(p).status, seat(p).holders], ["filled", [petra.id]]);
+  assert.equal(p.counts.relinked, 1);
+  const u = p.updates.find((x) => x.id === petra.id);
+  assert.equal(u.targeting.targeting, "abm;sequence;signals", "her targeting comes now, after the link");
+  assert.deepEqual(u.events.map((e) => [e.contact_id, e.seat]), [[petra.id, "operational_owner"]]);
+  // linked, the next run writes nothing
+  const w2 = applyCoverage(w, p);
+  const again = planCoverage({ ...w2, contactCompanies: {}, provider: fx, now: NOW + 7200e3 });
+  assert.equal(again.counts.changes + again.events.length, 0);
+});
+
+test("fix B: an unlinked contact on another domain, or a real one, is never linked", () => {
+  const { w, petra, gris } = brokenLinkWorld();
+  // the provider lists her at grisholt, but her email is on another domain: not linked
+  const other = "petra@elsewhere.coverage.example.com";
+  w.contacts = w.contacts.map((c) => (c.id === petra.id ? { ...c, properties: { ...c.properties, email: other } } : c));
+  const fx = coverageProvider(fixtureText.replace("petra@grisholt.coverage.example.com", other));
+  const p = planCoverage({ ...w, contactCompanies: { [petra.id]: [] }, provider: fx, now: NOW });
+  assert.deepEqual(p.links, []);
+  const real = "petra@realco-planted.com";
+  w.contacts = w.contacts.map((c) => (c.id === petra.id ? { ...c, properties: { ...c.properties, email: real } } : c));
+  const q = planCoverage({ ...w, contactCompanies: { [petra.id]: [] }, provider: coverageProvider(fixtureText.replace("petra@grisholt.coverage.example.com", real)), now: NOW });
+  assert.deepEqual(q.links, []);
+  assert.equal(JSON.stringify(q.links).includes(gris.id), false);
+});
+
+test("fix B in the workflow: the contact's company links are read, then it is linked before its event and targeting", () => {
+  const wf = wfJson("coverage-workflow.json");
+  const { w, petra, gris } = brokenLinkWorld();
+  const r = runWorkflow(wf, {}, w, { clock: NOW + 3600e3 });
+  assert.ok(r.order.indexOf("Companies of found") > r.order.indexOf("Read contacts") && r.order.indexOf("Companies of found") < r.order.indexOf("Plan"));
+  const asked = r.outputs["Company reads"].flatMap((x) => x.body.inputs.map((i) => i.id));
+  assert.deepEqual(asked, [petra.id], "only contacts read by email that no target account lists");
+  assert.equal(r.sent.some(([n]) => n === "Create contacts"), false);
+  const links = r.sent.find(([n]) => n === "Associate companies")[1];
+  assert.deepEqual(links, [{ from: { id: gris.id }, to: { id: petra.id } }]);
+  const at = (k) => r.sent.findIndex(([n]) => n === k);
+  assert.ok(at("Associate companies") > -1 && at("Associate companies") < at("Post events") && at("Post events") < at("Write targeting"), "linked first, then her event, then her targeting");
+  assert.ok(r.sent.find(([n]) => n === "Write targeting")[1].some((t) => t.id === petra.id));
+  assert.deepEqual(r.summary.wrote.contacts_linked, [petra.id]);
+  // a failed read of the links stops the plan before anything is written
+  const bad = { ...r.outputs, "Companies of found": [{ statusCode: 500, body: {} }] };
+  assert.throws(() => new Function("$", wf.nodes.find((n) => n.name === "Plan").parameters.jsCode)(fakeDollar(bad)), /Companies of found: HubSpot answered 500/);
 });

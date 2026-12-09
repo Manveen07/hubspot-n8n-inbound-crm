@@ -12,7 +12,7 @@ function coverageReads() {
   const captured = (((cap.body || {}).events) || []).map((e) => ({ contact_id: String(e.contact_id), seat: String(e.seat) }));
   const t = $('Target ids').first().json;
   if (t.error) throw new Error(t.error);
-  const out = { companies: t.companies, total: t.total, truncated: t.truncated, companyContacts: {}, contacts: [], captured };
+  const out = { companies: t.companies, total: t.total, truncated: t.truncated, companyContacts: {}, contacts: [], contactCompanies: {}, captured };
   if (!t.ids.length) return out;
   out.companyContacts = Object.fromEntries((ok('Contacts of targets', $('Contacts of targets').first().json).results || [])
     .map((r) => [String(r.from?.id), [...new Set((r.to || []).map((x) => String(x.toObjectId)))]]));
@@ -24,5 +24,16 @@ function coverageReads() {
     for (const c of ok('Read contacts', it.json).results || []) byId[String(c.id)] = c;
   });
   out.contacts = Object.values(byId);
+  // the company links of contacts read by email that no target account lists (fix B: a create whose link failed)
+  const askedLinks = $('Company reads').all().map((i) => i.json);
+  if (askedLinks.some((a) => a.error)) throw new Error(askedLinks.find((a) => a.error).error);
+  out.contactCompanies = {};
+  $('Companies of found').all().forEach((it, i) => {
+    const inputs = (askedLinks[i] && askedLinks[i].body.inputs) || [];
+    if (!inputs.length) return;
+    const got = Object.fromEntries((ok('Companies of found', it.json).results || [])
+      .map((r) => [String(r.from?.id), (r.to || []).map((x) => String(x.toObjectId))]));
+    for (const { id } of inputs) out.contactCompanies[String(id)] = got[String(id)] || []; // left out of the answer = no company
+  });
   return out;
 }

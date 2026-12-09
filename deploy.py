@@ -3341,8 +3341,9 @@ def handoff_nodes() -> tuple[list[dict], list]:
 # Nightly schedule (left OFF, 04:00, after the committee job) + a test webhook run only as a manual execution while the
 # workflow is inactive. Test body: {} runs now, { dry_run: true } plans and returns the read-back without writing, { now }
 # moves the clock. Reads: what the capture holds, the target accounts (one search), their contacts, and every contact whose
-# email the people provider returns (by email, wherever it sits: an existing contact is never created twice). Writes, each
-# behind a write gate: new contacts, then their company links (the company exists first, so HubSpot makes no second one),
+# email the people provider returns (by email, wherever it sits: an existing contact is never created twice), and the company
+# links of those no target lists (a create whose link failed is linked on the next run). Writes, each behind a write gate: new
+# contacts, then their company links and any repaired ones (the company exists first, so HubSpot makes no second one),
 # contact updates (with any targeting removal), one post of the targeting events to the capture, then targeting adds (only
 # after the post went through),
 # then the AE requests that were filled.
@@ -3439,6 +3440,34 @@ if (missing) throw new Error(`Create contacts: no id came back for ${missing} of
 return [{ json: { ids, inputs: p.creates.map((c) => ({ from: { id: c.company_id }, to: { id: ids[c.email] } })) } }];
 """
 
+# fix B: the company links of every contact read by email that no target account lists. One the job created whose link then
+# failed shows here with none, and the plan links it. Never throws: coverageReads() throws a passed-on `error` before any write
+COMPANY_READS_JS = """
+try {
+const r = $('Contacts of targets').first().json;
+const listed = new Set(((r.body || {}).results || []).flatMap((x) => (x.to || []).map((y) => String(y.toObjectId))));
+const asked = $('Contact reads').all().map((i) => i.json);
+const ids = new Set();
+$('Read contacts').all().forEach((it, i) => {
+  if (!asked[i] || asked[i].body.idProperty !== 'email') return;
+  if (it.json.statusCode !== 200 && it.json.statusCode !== 207) return; // coverageReads() stops the run on it
+  for (const c of (it.json.body || {}).results || []) if (!listed.has(String(c.id))) ids.add(String(c.id));
+});
+const all = [...ids].sort();
+const parts = Array.from({ length: Math.ceil(all.length / 100) }, (_, i) => all.slice(i * 100, i * 100 + 100));
+return (parts.length ? parts : [[]]).map((part) => ({ json: { body: { inputs: part.map((id) => ({ id })) } } }));
+} catch (e) {
+  return [{ json: { error: String(e.message), body: { inputs: [] } } }];
+}
+"""
+
+# the company links to make: each created contact's (from Link created) and each repaired one's (the plan's links)
+COMPANY_LINKS_JS = """
+const p = $('Plan').first().json;
+const made = $('Link created').isExecuted ? $('Link created').first().json.inputs : [];
+return [{ json: { inputs: [...made, ...p.links.map((l) => ({ from: { id: l.company_id }, to: { id: l.contact_id } }))] } }];
+"""
+
 UPDATE_BATCHES_JS = """
 return $('Plan').first().json.update_batches.map((inputs) => ({ json: { inputs } }));
 """
@@ -3484,6 +3513,7 @@ const ran = (n) => $(n).isExecuted;
 const t = $('Targeting writes').first().json;
 return [{ json: { ...p, wrote: {
   contacts_created: ran('Link created') ? Object.values($('Link created').first().json.ids) : [],
+  contacts_linked: ran('Associate companies') ? p.links.map((l) => l.contact_id) : [],
   contacts_updated: ran('Update contacts') ? p.update_batches.flat().map((u) => u.id) : [],
   events_posted: ran('Post events') ? $('Post events').first().json.statusCode === 200 : false,
   post_status: t.post_status,
@@ -3555,7 +3585,13 @@ def coverage_nodes() -> tuple[list[dict], list]:
                     never_error=True, pace_ms=150),
             [1760, 100],
         ),
-        (code("Plan", coverage_code("coverage_reads_glue.js", "coverage_glue.js")), [1980, 200]),
+        (code("Company reads", rules + COMPANY_READS_JS), [1870, 0]),
+        (
+            hubspot("Companies of found", "POST", f"{API}/crm/v4/associations/contacts/companies/batch/read", j("$json.body"),
+                    never_error=True, pace_ms=150),
+            [1980, 0],
+        ),
+        (code("Plan", coverage_code("coverage_reads_glue.js", "coverage_glue.js")), [2090, 200]),
         # writes. An IF in front of an HTTP node gets one item (else the call would run once per item): creates come first
         (gate("Creates?", f"{CVPLAN}.creates.length > 0"), [2200, 200]),
         (
@@ -3564,9 +3600,11 @@ def coverage_nodes() -> tuple[list[dict], list]:
             [2420, 100],
         ),
         (code("Link created", LINK_CREATED_JS), [2640, 100]),
+        (code("Company links", COMPANY_LINKS_JS), [2750, 200]),
+        (gate("Links?", '$("Company links").first().json.inputs.length > 0'), [2800, 200]),
         (
             hubspot("Associate companies", "POST", f"{API}/crm/v4/associations/companies/contacts/batch/associate/default",
-                    j("{ inputs: $json.inputs }")),
+                    j('{ inputs: $("Company links").first().json.inputs }')),
             [2860, 100],
         ),
         (gate("Updates?", f"{CVPLAN}.update_batches.length > 0"), [3080, 200]),
@@ -3589,10 +3627,11 @@ def coverage_nodes() -> tuple[list[dict], list]:
         ("Every night", 0, "Run settings"),
         ("Test run", 0, "Run settings"),
         *chain("Run settings", "Read captured", "Find target accounts", "Target ids", "Any targets?"),
-        *chain("Any targets?", "Contacts of targets", "Contact reads", "Read contacts", "Plan"),
+        *chain("Any targets?", "Contacts of targets", "Contact reads", "Read contacts", "Company reads", "Companies of found", "Plan"),
         ("Any targets?", 1, "Plan"),
-        *chain("Plan", "Creates?", "Create contacts", "Link created", "Associate companies", "Updates?"),
-        ("Creates?", 1, "Updates?"),
+        *chain("Plan", "Creates?", "Create contacts", "Link created", "Company links", "Links?", "Associate companies", "Updates?"),
+        ("Creates?", 1, "Company links"),
+        ("Links?", 1, "Updates?"),
         *chain("Updates?", "Update batches", "Update contacts", "Events"),
         ("Updates?", 1, "Events"),
         *chain("Events", "Post events?", "Post events", "Targeting writes"),
