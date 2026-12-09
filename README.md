@@ -64,7 +64,7 @@ The account coverage engine (feature 11) runs on any seller's data offline: writ
 node coverage_offline.js --seats my-seats.json --companies companies.csv --contacts contacts.csv --people people.csv --allow my-targets.txt --out <private folder>
 ```
 
-It calls no API and writes only the output folder: coverage per account and seat with the reason, what a live run would create and update, and one page per account owner. Without `--allow` the demo guard holds (example.com data only); the first line printed says which. Full steps, the column names, and what a live deployment would need (and which of its steps write to a real CRM): `PORTING.md`. Keep real exports and output out of this public repo.
+It calls no API and writes only the output folder: coverage per account and seat with the reason, what a live run would create and update, and one page per account owner. Without `--allow` the demo guard holds (example.com data only); the first line printed says which. With `--allow`, add `--trust-association` to keep contacts the CRM associates with an allowed company even when they email from another domain. Full steps, the column names, and what a live deployment would need (and which of its steps write to a real CRM): `PORTING.md`. Keep real exports and output out of this public repo.
 
 ## Files
 
@@ -130,7 +130,7 @@ It calls no API and writes only the output folder: coverage per account and seat
 | `coverage_reads_glue.js`, `coverage_glue.js`, `coverage_seat_glue.js`, `coverage_request_glue.js`, `coverage_report_glue.js`, `capture_glue.js` | n8n glue for the coverage workflow's reads and "Plan" node, the seat and fill-request branches of the rep decision workflow, the report's "Coverage section" node, and the targeting capture |
 | `coverage.test.js` | 64 offline tests for account coverage (the seats file check, title-word seats and the allowlist scope included) |
 | `coverage_offline.js` | the offline tool: another seller's seats file and CRM CSV exports in; `coverage.csv`, `plan-creates.csv`, `plan-updates.csv` and one AE page per owner out; calls no API (`PORTING.md`) |
-| `coverage_offline.test.js` | 8 tests for the offline tool, one on a made-up other seller whose seats are title words only |
+| `coverage_offline.test.js` | 13 tests for the offline tool, one on a made-up other seller whose seats are title words only, five on `--trust-association` |
 | `examples/coverage/` | the demo fixture as HubSpot-style exports (`companies.csv`, `contacts.csv`) and an enrichment people list (`people.csv`), for the offline tool |
 | `PORTING.md` | how to point account coverage at another seller: seats file, CSV columns, the offline run, then what a live deployment needs |
 | `coverage-leads.csv` | the 5 made-up people at the 2 new coverage companies, with the queue and seats each should get |

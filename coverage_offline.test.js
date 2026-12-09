@@ -160,8 +160,80 @@ test("CLI: writes the files to --out and prints the scope first; bad arguments e
 test("PORTING.md: its example seats file is valid, and it names every column the tool needs", () => {
   const { validateSeats } = require("./coverage.js");
   const doc = fs.readFileSync(path.join(__dirname, "PORTING.md"), "utf8");
-  const json = /```json\n([\s\S]*?)```/.exec(doc)[1];
+  const json = /```json\r?\n([\s\S]*?)```/.exec(doc)[1]; // \r?: a Windows checkout has CRLF line ends
   assert.deepEqual(validateSeats(JSON.parse(json)), []);
   for (const [kind, cols] of Object.entries(COLUMNS)) for (const [name, c] of Object.entries(cols)) if (c.required) assert.ok(c.headers.some((h) => doc.includes(`\`${h}\``)), `${kind}.${name}`);
   assert.match(doc, /node coverage_offline\.js --seats <seats\.json> --companies <companies\.csv> --contacts <contacts\.csv>/);
+  assert.match(doc, /`--trust-association`/, "the flag is documented");
+});
+
+// ---- --trust-association: the CRM's company link keeps a contact emailed from a second domain ----
+// Cy (13) is associated with Alpha but emails from mailbox-planted.test, which is on no allowlist. Kai (14) has no association
+// and emails from the same off-list domain. Lou (15) is associated with Gamma, which is not allowed.
+const TRUST_CONTACTS = CONTACTS + "\n14,Kai,Moss,kai@mailbox-planted.test,CFO,\n15,Lou,Fox,lou@mailbox-planted.test,CFO,3";
+const trusted = (extra = {}) => other({ contactsCsv: TRUST_CONTACTS, trustAssociation: true, ...extra });
+
+test("--trust-association off (the default): nothing changes; an associated contact on an off-list email is still skipped", () => {
+  const r = other();
+  assert.deepEqual(other({ trustAssociation: false }), r, "false = the flag left out");
+  assert.equal(r.lines.some((l) => /association/i.test(l)), false, "the default summary does not mention the association");
+  assert.equal(r.plan.counts.kept_by_association, 0);
+  const d = other({ contactsCsv: TRUST_CONTACTS });
+  assert.equal(d.lines[4], "target accounts in scope: 2; skipped as out of scope: 2 companies, 1 contacts, 1 people", "Cy skipped, as before");
+  assert.equal(JSON.stringify(d.files).includes("mailbox-planted"), false);
+});
+
+test("--trust-association: an associated contact on an off-list email counts for its allowed company; the summary says how many", () => {
+  const r = trusted();
+  assert.match(r.lines[0], /^scope: allowlist, 2 domains .*; --trust-association: a contact the CRM associates with an allowed company is read whatever its email$/);
+  assert.equal(r.lines[3], "read: 4 companies, 7 contacts (1 linked to no company in the file), 6 people", "Kai: no association, no company on his email's domain");
+  assert.equal(r.lines[4], "target accounts in scope: 2; skipped as out of scope: 2 companies, 0 contacts, 1 people");
+  assert.equal(r.lines[5], "kept by the CRM association: 1 contacts emailed outside the allowlist, counted for the allowed company they are associated with");
+  assert.equal(r.plan.counts.kept_by_association, 1);
+  const cov = csvRows(r.files["coverage.csv"]);
+  const row = (d, s) => cov.find((x) => x.domain === d && x.seat === s);
+  assert.deepEqual([row("alpha.test", "budget_owner").status, row("alpha.test", "budget_owner").holders], ["unverified", "Cy Doe <cy@mailbox-planted.test>"], "was a gap");
+  assert.equal(row("alpha.test", "budget_owner").would_add, "", "the seat is held, so nobody is added for it");
+  const all = JSON.stringify(r.files);
+  for (const x of ["kai@", "lou@", "ivy@"]) assert.equal(all.includes(x), false, `${x}: not associated with an allowed company, in no output`);
+  assert.equal(csvRows(r.files["plan-creates.csv"]).some((c) => !/@(alpha|beta)\.test$/.test(c.email)), false, "the flag never creates anyone on an off-list email");
+});
+
+test("--trust-association: no association, or one to a company not allowed, keeps nobody; the flag needs --allow", () => {
+  const { planCoverage } = require("./coverage.js");
+  const co = (id, domain) => ({ id, properties: { domain, abm_target: "true" } });
+  const ct = (id, email) => ({ id, properties: { email, jobtitle: "CFO" } });
+  const nobody = { findPeople: () => [], verifyEmail: () => null, currentCompany: () => null };
+  const world = { companies: [co("1", "alpha.test")], contacts: [ct("13", "cy@mailbox-planted.test")], companyContacts: { 1: ["13"] }, provider: nobody, now: NOW, allow: ["alpha.test"] };
+  for (const associated of [null, {}, { 13: ["2"] }]) {
+    const p = planCoverage({ ...world, associated });
+    assert.deepEqual([p.counts.kept_by_association, p.skipped.non_demo_contacts, Object.keys(p.accounts[0].people).length], [0, 1, 0], JSON.stringify(associated));
+  }
+  assert.equal(planCoverage({ ...world, associated: { 13: ["1"] } }).counts.kept_by_association, 1);
+  assert.throws(() => planCoverage({ ...world, allow: null, associated: { 13: ["1"] } }), /needs an allowlist/);
+  assert.throws(() => trusted({ allowText: null }), /--trust-association needs --allow/);
+});
+
+test("--trust-association with a people list: home on their own email's domain is not a job change; another company still is", () => {
+  const stays = trusted({ peopleCsv: PEOPLE + "\nCy Doe,VP Finance,cy@mailbox-planted.test,,valid," });
+  const cov = csvRows(stays.files["coverage.csv"]);
+  const budget = cov.find((x) => x.domain === "alpha.test" && x.seat === "budget_owner");
+  assert.deepEqual([budget.status, budget.status_after_plan], ["unverified", "filled"], "rechecked valid, not marked left");
+  const ups = csvRows(stays.files["plan-updates.csv"]);
+  assert.equal(ups.some((u) => u.email_or_domain === "cy@mailbox-planted.test" && u.property === "job_change"), false);
+  const moved = trusted({ peopleCsv: PEOPLE + "\nCy Doe,VP Finance,cy@mailbox-planted.test,gamma.test,valid," });
+  const up = csvRows(moved.files["plan-updates.csv"]).find((u) => u.email_or_domain === "cy@mailbox-planted.test" && u.property === "job_change");
+  assert.equal(up?.after, "left", "the people list has them at another company");
+});
+
+test("CLI: --trust-association takes no value and prints the kept count; without --allow it exits 2", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cov-trust-"));
+  const f = (n, t) => (fs.writeFileSync(path.join(dir, n), t), path.join(dir, n));
+  const base = ["--seats", f("seats.json", JSON.stringify(OTHER_SEATS)), "--companies", f("co.csv", COMPANIES), "--contacts", f("ct.csv", TRUST_CONTACTS), "--now", "2026-12-09T04:00:00Z", "--out", path.join(dir, "out")];
+  const run = spawnSync(process.execPath, [path.join(__dirname, "coverage_offline.js"), ...base, "--allow", f("allow.txt", ALLOW), "--trust-association"], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /^kept by the CRM association: 1 contacts emailed outside the allowlist/m);
+  const bad = spawnSync(process.execPath, [path.join(__dirname, "coverage_offline.js"), "--trust-association", ...base], { encoding: "utf8" });
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--trust-association needs --allow/);
 });

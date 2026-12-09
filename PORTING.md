@@ -53,6 +53,7 @@ From HubSpot: a company export and a contact export. The tool reads these column
 | people (optional) | an email column (`Work Email` or `Email`) | `Company Domain` (else the email's domain), `First Name` / `Last Name` or `Full Name`, `Job Title` or `Title`, `Email Status`, `Manager Email` |
 
 - A contact is linked to its company by `Associated Company ID` when that names a company in the file; otherwise by its email's domain. The exact header HubSpot gives the association column depends on the export options (unverified); if yours differs, add it to `COLUMNS`.
+- Being linked is not being read: with `--allow`, a contact whose email is not at an allowed domain is skipped even when it is linked to an allowed company. Staff who email from a second domain (a parent group's or a subsidiary's) drop out that way; `--trust-association` (section 3) keeps them.
 - `Buying Role` may hold HubSpot's labels (`Decision Maker;Budget Holder`) or its internal values.
 - The people list is what an enrichment tool returns for your target accounts. `Email Status` values such as valid / deliverable, invalid / undeliverable and catch-all / accept-all are mapped; anything else is `unknown`. A row whose email is an existing contact's but whose domain is another company marks that contact as left.
 
@@ -60,10 +61,11 @@ From HubSpot: a company export and a contact export. The tool reads these column
 
 ```
 node coverage_offline.js --seats <seats.json> --companies <companies.csv> --contacts <contacts.csv> \
-  [--people <people.csv>] [--allow <domains.txt>] [--now <iso time>] [--out <dir>]
+  [--people <people.csv>] [--allow <domains.txt> [--trust-association]] [--now <iso time>] [--out <dir>]
 ```
 
 - `--allow`: your target account domains, one per line (`#` starts a comment). Without it the demo guard holds and only `example.com` data is read, so a real export gives zero accounts and says so. With it only those domains, and contacts emailed at one of them, are read; everything else is skipped and counted. The first line printed always says which scope ran.
+- `--trust-association` (needs `--allow`, takes no value): a contact whose `Associated Company ID` names an allowed company in the companies file counts for that company whatever its email's domain. Contacts with no association still go by their email's domain, and the allowlist still decides which companies are in scope. It changes only which existing contacts are read: nobody on an email outside the allowlist is ever planned as a new contact, and a people list that has one of these contacts on their own email's domain does not mark them left. The first line printed says the flag is on, and a line after the skipped counts gives how many contacts it kept. Off by default; without it nothing changes.
 - `--people`: without it the tool reports coverage as the export holds it and plans only seat and targeting fields; it fills no gap, marks nobody left and rechecks no email.
 - `--now`: the clock (default: now). Emails checked more than 90 days before it are stale.
 

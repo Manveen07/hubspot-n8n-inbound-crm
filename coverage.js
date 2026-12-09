@@ -253,11 +253,14 @@ function cvLeft(contact) {
   return cvProp(contact, "job_change") === "left";
 }
 
-/** contacts: the company's contacts. Contacts out of scope (non-demo, or emailed outside the allowlist) are not read. */
-function accountCoverage(company, contacts, now = Date.now(), allow = COVERAGE.allow) {
+/**
+ * contacts: the company's contacts. Contacts out of scope (non-demo, or emailed outside the allowlist) are not read, except
+ * the ids in `kept`: contacts the plan kept because the CRM associates them with this company (planCoverage's `associated`).
+ */
+function accountCoverage(company, contacts, now = Date.now(), allow = COVERAGE.allow, kept = null) {
   const requested = cvList(cvProp(company, "coverage_requested"));
   const sc = cvScope(allow);
-  const demo = contacts.filter((c) => sc.email(cvEmail(c)));
+  const demo = contacts.filter((c) => (kept && kept.has(String(c.id))) || sc.email(cvEmail(c)));
   const seats = {};
   for (const seat of SEATS) {
     const holders = demo.filter((c) => !cvLeft(c) && seatsOf(c, company).seats.includes(seat.id));
@@ -369,8 +372,15 @@ function newContactProps(person, seats, now = Date.now()) {
 // missing from it was not read, so it is never linked).
 // Order: repair links, job change, email recheck, fill (requested seats first), reporting lines, seats, targeting.
 // allow: the scope (COVERAGE.allow: null = the demo guard, or a list of target account domains).
-function planCoverage({ companies = [], contacts = [], companyContacts = {}, contactCompanies = {}, provider, captured = [], now = Date.now(), dry_run = false, allow = COVERAGE.allow }) {
+// associated: null (the default: the email rule alone decides), or contact id -> the company ids the CRM associates it with.
+// With it, a contact emailed outside the allowlist is still read for an in-scope company it is associated with (a second
+// email domain). Allowlist scope only; the nightly job never passes it. Such a contact counts as at home on its own email's
+// domain too, so a people list that has them there does not mark them left.
+function planCoverage({ companies = [], contacts = [], companyContacts = {}, contactCompanies = {}, provider, captured = [], now = Date.now(), dry_run = false, allow = COVERAGE.allow, associated = null }) {
   const sc = cvScope(allow);
+  if (associated && sc.mode !== "allowlist") throw new Error("scope: trusting the CRM association needs an allowlist; the demo guard reads demo emails only");
+  const isLinked = (contactId, companyId) => !!associated && (associated[contactId] || []).map(String).includes(String(companyId));
+  const kept = new Set(); // read only because the CRM associates them with the account
   const iso = new Date(now).toISOString();
   const skipped = { non_demo_companies: 0, non_demo_contacts: new Set(), non_demo_people: new Set() };
   const byId = Object.fromEntries(contacts.map((c) => [String(c.id), c]));
@@ -391,15 +401,18 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     for (const id of [...new Set((companyContacts[String(co.id)] || []).map(String))].sort(cvNum)) {
       const c = byId[id];
       if (!c || seen.has(id)) continue;
-      if (!sc.email(cvEmail(c))) {
+      const byAssociation = !sc.email(cvEmail(c)) && isLinked(id, co.id);
+      if (!sc.email(cvEmail(c)) && !byAssociation) {
         skipped.non_demo_contacts.add(id);
         continue;
       }
       seen.add(id);
-      people.push({ id, company_id: String(co.id), isNew: false, before: c.properties || {}, properties: { ...(c.properties || {}) } });
+      if (byAssociation) kept.add(id);
+      people.push({ id, company_id: String(co.id), isNew: false, byAssociation, before: c.properties || {}, properties: { ...(c.properties || {}) } });
     }
     accts.push({ company: { ...co, properties: { ...(co.properties || {}) } }, domain, people, found: null });
   }
+  for (const id of kept) skipped.non_demo_contacts.delete(id); // skipped at one company, kept at another it is associated with
   const found = (a) => a.found || (a.found = provider.findPeople(a.domain, now) || []);
 
   // 0. repair: a contact the job created whose company link then failed exists unlinked, and the duplicate guard would block it
@@ -435,7 +448,8 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
       const seats = seatsNow(a, w);
       if (!seats.length) continue;
       const cur = provider.currentCompany(cvEmail(w), now);
-      if (!cur || cvStr(cur.domain).toLowerCase() === a.domain) continue;
+      const home = w.byAssociation ? [a.domain, cvEmail(w).split("@")[1]] : [a.domain];
+      if (!cur || home.includes(cvStr(cur.domain).toLowerCase())) continue;
       Object.assign(w.properties, { job_change: "left", former_seat: seats.join(";") });
       if (cvProp(w, "committee_seat_source") !== "rep") Object.assign(w.properties, { committee_seat: "", committee_seat_source: "" });
       left_people += 1;
@@ -580,7 +594,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
       domain: a.domain,
       name: cvProp(a.company, "name") || a.domain,
       queue: cvQueue(a.company),
-      seats: accountCoverage(a.company, a.people, now, allow).seats,
+      seats: accountCoverage(a.company, a.people, now, allow, kept).seats,
       chart: orgChart(current, everyone),
       people: Object.fromEntries(a.people.map((w) => [w.id, { name: cvName(w), email: cvEmail(w), title: cvProp(w, "jobtitle"), email_state: emailState(w, now), left: cvLeft(w) }])),
     };
@@ -595,6 +609,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, con
     creates: outCreates.length,
     creates_cut,
     relinked: links.length,
+    kept_by_association: kept.size,
     left_people,
     rechecked: recheck.length - no_verdict,
     no_verdict,

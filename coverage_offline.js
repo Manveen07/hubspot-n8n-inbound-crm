@@ -3,10 +3,11 @@
 // no .env and writes nothing but the files in --out. How to point it at a real seller: PORTING.md.
 //
 //   node coverage_offline.js --seats <seats.json> --companies <companies.csv> --contacts <contacts.csv>
-//                            [--people <people.csv>] [--allow <domains.txt>] [--now <iso>] [--out <dir>]
+//                            [--people <people.csv>] [--allow <domains.txt> [--trust-association]] [--now <iso>] [--out <dir>]
 //
 // Without --allow the demo guard holds: only example.com data is read into writes. With --allow only the domains listed
-// (one per line) and contacts emailed at them. The first line printed says which.
+// (one per line) and contacts emailed at them. The first line printed says which. --trust-association (needs --allow) also
+// keeps a contact emailed elsewhere when its Associated Company ID names an allowed company (staff on a second email domain).
 const fs = require("node:fs");
 const path = require("node:path");
 const { COVERAGE, SEATS, useSeats, seatsOf, planCoverage, parseAllowlist, scopeLine } = require("./coverage.js");
@@ -107,6 +108,7 @@ function loadWorld(companiesCsv, contactsCsv) {
   const byDomain = {};
   for (const c of companies) if (c.properties.domain && !byDomain[c.properties.domain]) byDomain[c.properties.domain] = c.id;
   const companyContacts = Object.fromEntries(companies.map((c) => [c.id, []]));
+  const associated = {}; // contact id -> the companies its association column names (not the email-domain fallback)
   let unlinked = 0;
   const contacts = ct.rows.map((r) => {
     const { id, company_id, ...props } = r;
@@ -115,10 +117,11 @@ function loadWorld(companiesCsv, contactsCsv) {
     const fallback = byDomain[str(r.email).toLowerCase().split("@")[1]];
     const ids = linked.length ? linked : fallback ? [fallback] : [];
     if (!ids.length) unlinked += 1;
+    if (linked.length) associated[id] = linked;
     for (const c of ids) companyContacts[c].push(id);
     return { id, properties: { ...props, email: str(r.email).toLowerCase() } };
   });
-  return { companies, contacts, companyContacts, owners, unlinked };
+  return { companies, contacts, companyContacts, owners, unlinked, associated };
 }
 
 function loadPeople(peopleCsv) {
@@ -151,18 +154,20 @@ const slug = (s) => str(s).toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^
 /**
  * The whole run, without touching the disk: { lines (what it prints), files ({ relative path: text }) }.
  * seats: the parsed seats file; allowText: the allowlist file's text or null (the demo guard); now: ms.
+ * trustAssociation: keep a contact emailed outside the allowlist when the export associates it with an allowed company.
  */
-function runOffline({ seats, companiesCsv, contactsCsv, peopleCsv = null, allowText = null, now = Date.now() }) {
+function runOffline({ seats, companiesCsv, contactsCsv, peopleCsv = null, allowText = null, trustAssociation = false, now = Date.now() }) {
+  if (trustAssociation && allowText === null) throw new Error("--trust-association needs --allow: the demo guard reads example.com data only");
   const before = SEATS.map((s) => s);
   useSeats(seats);
   try {
-    return runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, now });
+    return runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, trustAssociation, now });
   } finally {
     useSeats(before);
   }
 }
 
-function runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, now }) {
+function runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, trustAssociation, now }) {
   let allow = null;
   if (allowText !== null) {
     const a = parseAllowlist(allowText);
@@ -173,8 +178,9 @@ function runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, now }) 
   const people = peopleCsv === null ? null : loadPeople(peopleCsv);
   const provider = people ? coverageProvider(people, { strict: true }) : NOBODY;
   // the accounts as the export holds them (a provider that knows nobody changes no status), then the plan
-  const base = planCoverage({ ...world, provider: NOBODY, now, allow });
-  const p = people ? planCoverage({ ...world, provider, now, allow }) : base;
+  const associated = trustAssociation ? world.associated : null;
+  const base = planCoverage({ ...world, provider: NOBODY, now, allow, associated });
+  const p = people ? planCoverage({ ...world, provider, now, allow, associated }) : base;
   const owner = (a) => world.owners[a.id] || "unowned";
   for (const x of [base, p]) for (const a of x.accounts) a.queue = owner(a);
 
@@ -236,11 +242,12 @@ function runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, now }) 
   };
   const out = p.scope.mode === "allowlist" ? "out of scope" : "not demo data";
   const lines = [
-    scopeLine(p.scope),
+    scopeLine(p.scope) + (trustAssociation ? "; --trust-association: a contact the CRM associates with an allowed company is read whatever its email" : ""),
     `clock: ${new Date(now).toISOString()}`,
     `seats: ${SEATS.length} (${SEATS.map((s) => s.id).join(", ")})`,
     `read: ${world.companies.length} companies, ${world.contacts.length} contacts (${world.unlinked} linked to no company in the file)${people ? `, ${people.length} people` : ", no people list"}`,
     `target accounts in scope: ${base.counts.target_accounts}; skipped as ${out}: ${p.skipped.non_demo_companies} companies, ${p.skipped.non_demo_contacts} contacts, ${p.skipped.non_demo_people} people`,
+    ...(trustAssociation ? [`kept by the CRM association: ${p.counts.kept_by_association} contacts emailed outside the allowlist, counted for the allowed company they are associated with`] : []),
     `seats now: ${sum(base)}`,
     people ? `seats after the plan: ${sum(p)}` : "no --people list: no gap can be filled, nobody is checked for a job change, no email is rechecked",
     `plan (nothing written anywhere): ${p.counts.creates} contacts to create (${p.counts.creates_cut} over the cap of ${COVERAGE.maxCreates}), ${p.counts.updates} contacts to update (${updates.filter((u) => u.record === "contact").length} field changes), ` +
@@ -253,6 +260,10 @@ function runWithSeats({ companiesCsv, contactsCsv, peopleCsv, allowText, now }) 
 function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--trust-association") {
+      out.trust = true;
+      continue;
+    }
     const m = /^--(seats|companies|contacts|people|allow|now|out)$/.exec(argv[i]);
     if (!m || argv[i + 1] === undefined) throw new Error(`unknown or empty argument: ${argv[i]}`);
     out[m[1]] = argv[++i];
@@ -261,7 +272,7 @@ function args(argv) {
   return out;
 }
 
-const USAGE = "usage: node coverage_offline.js --seats <seats.json> --companies <companies.csv> --contacts <contacts.csv> [--people <people.csv>] [--allow <domains.txt>] [--now <iso>] [--out <dir>]";
+const USAGE = "usage: node coverage_offline.js --seats <seats.json> --companies <companies.csv> --contacts <contacts.csv> [--people <people.csv>] [--allow <domains.txt> [--trust-association]] [--now <iso>] [--out <dir>]";
 
 function main(argv) {
   const a = args(argv);
@@ -274,7 +285,7 @@ function main(argv) {
   } catch (e) {
     throw new Error(`--seats: ${e.message}`);
   }
-  const r = runOffline({ seats, companiesCsv: read(a.companies), contactsCsv: read(a.contacts), peopleCsv: a.people ? read(a.people) : null, allowText: a.allow ? read(a.allow) : null, now });
+  const r = runOffline({ seats, companiesCsv: read(a.companies), contactsCsv: read(a.contacts), peopleCsv: a.people ? read(a.people) : null, allowText: a.allow ? read(a.allow) : null, trustAssociation: a.trust === true, now });
   const dir = a.out || "coverage-out";
   for (const [f, text] of Object.entries(r.files)) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
