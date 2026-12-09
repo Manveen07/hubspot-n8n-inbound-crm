@@ -300,8 +300,9 @@ test("91 days later: rechecks, the mover is marked left and refilled, the mover 
   w = applyCoverage(w, plan(w));
   const p = plan(w, LATER);
   const mara = p.updates.find((u) => u.id === "2301");
-  assert.deepEqual(mara.properties, { committee_seat: "", committee_seat_source: "", former_seat: "operational_owner", job_change: "left" });
-  assert.deepEqual(mara.targeting, { targeting: "" }, "targeting cleared, no event");
+  assert.deepEqual(mara.properties, { committee_seat: "", committee_seat_source: "", former_seat: "operational_owner", job_change: "left", targeting: "" },
+    "seat and targeting cleared with the contact update, which does not wait for the event post");
+  assert.equal(mara.targeting, null, "nothing for the post-gated targeting write");
   assert.deepEqual(mara.events, []);
   assert.deepEqual(p.creates.map((c) => [c.email, c.company_id, c.properties.committee_seat]), [
     [`otto@${D("cedar")}`, "23", "operational_owner"], // the left seat refilled on the same run
@@ -327,8 +328,33 @@ test("a rep's seat is never written: a rep-set holder who leaves is marked left,
   assert.equal(p1.updates.find((u) => u.id === "2301")?.properties.committee_seat, undefined);
   const p = plan(applyCoverage(w, p1), LATER);
   const mara = p.updates.find((u) => u.id === "2301");
-  assert.deepEqual(mara.properties, { former_seat: "operational_owner", job_change: "left" });
+  assert.deepEqual(mara.properties, { former_seat: "operational_owner", job_change: "left", targeting: "" });
   assert.deepEqual(p.accounts.find((a) => a.id === "23").seats.operational_owner.left, ["2301"]);
+});
+
+test("targeting removals go with the contact update (no wait for the event post); only adds wait for it", () => {
+  // a verified holder whose recheck now says catch_all: sequence and abm come off at once, signals stays, no event
+  const w = applyCoverage(coverageWorld(), plan(coverageWorld()));
+  const fx = coverageProvider(FIXTURE.replace(`p13,${D("birch")},cfo@${D("birch")},Bo,Lind,Chief Financial Officer,valid`, `p13,${D("birch")},cfo@${D("birch")},Bo,Lind,Chief Financial Officer,catch_all`));
+  const p = planCoverage({ ...w, provider: fx, now: LATER });
+  const bo = p.updates.find((u) => u.id === "2201");
+  assert.deepEqual([bo.properties.email_status, bo.properties.targeting, bo.targeting, bo.events], ["catch_all", "signals", null, []]);
+  // a removal and an add on one contact: the removal now, the add after the post
+  const x = coverageWorld();
+  x.contacts = x.contacts.map((c) => (c.id === "2101" ? { ...c, properties: { ...c.properties, targeting: "abm;signals" } } : c));
+  x.contacts = x.contacts.map((c) => (c.id === "2102" ? { ...c, properties: { ...c.properties, email_status: "catch_all", targeting: "abm;sequence" } } : c));
+  const q = plan(x);
+  const fern = q.updates.find((u) => u.id === "2101");
+  assert.equal("targeting" in fern.properties, false, "fern only gains: nothing to remove");
+  assert.deepEqual(fern.targeting, { targeting: "abm;sequence;signals", targeting_event_at: new Date(NOW).toISOString() });
+  // sol: stale, so rechecked (fixture: valid) and verified again; a removal-free gain. Mixed case: drop sol's recheck by a catch-all provider
+  const cx = coverageProvider(FIXTURE.replace(`sol@${D("alder")},Sol,Varga,VP of Sales,valid`, `sol@${D("alder")},Sol,Varga,VP of Sales,catch_all`));
+  const r = planCoverage({ ...x, provider: cx, now: NOW });
+  const sol = r.updates.find((u) => u.id === "2102");
+  assert.deepEqual([sol.properties.targeting, sol.targeting.targeting], ["", "signals"], "abm and sequence off now; signals once the post is in");
+  // applied (post in), the next plan writes nothing
+  const again = planCoverage({ ...applyCoverage(x, r), provider: cx, now: NOW });
+  assert.equal(again.updates.find((u) => u.id === "2102"), undefined);
 });
 
 test("reporting lines in the plan: managers cleared when unknown or at another company, loops kept in HubSpot and broken in the chart", () => {
@@ -945,6 +971,27 @@ test("a dry run reaches no write node; a failed event post writes no targeting",
   assert.equal(failed.sent.some(([n]) => n === "Write targeting"), false);
   assert.equal(failed.summary.wrote.events_posted, false);
   assert.equal(failed.summary.wrote.targeting_written, 0);
+});
+
+test("a failed event post still clears a leaver: seat and targeting go with the contact update, before and apart from the post", () => {
+  const w = wfJson("coverage-workflow.json");
+  const by = Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+  // the order in the export: contact updates come before the post, and nothing about them depends on it
+  assert.ok(reachIn(w, "Update contacts").has("Post events"));
+  assert.ok(!reachIn(w, "Post events").has("Update contacts"));
+  for (const n of ["Updates?", "Update batches", "Update contacts"]) assert.equal(JSON.stringify(by[n].parameters).includes("Post events"), false, n);
+  assert.match(by["Targeting writes"].parameters.jsCode, /Post events/, "only the targeting adds wait for the post");
+  // run 1 and its writes, then 91 days later with the capture down: edda has left ostlerby
+  const fx = coverageProvider(fixtureText);
+  const world = applyCoverage(seededWorld(), planCoverage({ ...seededWorld(), provider: fx, now: NOW }));
+  const edda = world.contacts.find((c) => c.properties.email === "edda@ostlerby.coverage.example.com");
+  assert.equal(edda.properties.targeting, "abm;sequence;signals");
+  const r = runWorkflow(w, { now: LATER }, world, { postFails: true });
+  assert.ok(r.sent.some(([n]) => n === "Post events"), "there were adds to post (the new hire, the mover)");
+  assert.equal(r.sent.some(([n]) => n === "Write targeting"), false, "no add without a post");
+  const upd = r.sent.filter(([n]) => n === "Update contacts").flatMap(([, x]) => x).find((u) => u.id === edda.id);
+  assert.deepEqual(upd.properties, { committee_seat: "", committee_seat_source: "", former_seat: "compliance_owner", job_change: "left", targeting: "" });
+  assert.ok(r.sent.findIndex(([n]) => n === "Update contacts") < r.sent.findIndex(([n]) => n === "Post events"));
 });
 
 test("the read chain looks up every email the provider returns: a contact that exists anywhere is never created again", () => {

@@ -3343,7 +3343,8 @@ def handoff_nodes() -> tuple[list[dict], list]:
 # moves the clock. Reads: what the capture holds, the target accounts (one search), their contacts, and every contact whose
 # email the people provider returns (by email, wherever it sits: an existing contact is never created twice). Writes, each
 # behind a write gate: new contacts, then their company links (the company exists first, so HubSpot makes no second one),
-# contact updates, one post of the targeting events to the capture, then targeting (only after the post went through),
+# contact updates (with any targeting removal), one post of the targeting events to the capture, then targeting adds (only
+# after the post went through),
 # then the AE requests that were filled.
 def coverage_code(*glues: str, provider: bool = True) -> str:
     """hygiene.js's and committee.js's rules, the seats, coverage.js, the fixture provider and its CSV, then the glue files."""
@@ -3453,7 +3454,8 @@ const events = [
 return [{ json: { events } }];
 """
 
-# targeting is written only after its events are in: a failed post writes none (the next run posts again; the capture dedupes)
+# targeting ADDS are written only after their events are in: a failed post writes none (the next run posts again; the capture
+# dedupes). Removals (a leaver, an email no longer verified) already went out with the contact update and never wait for the post.
 TARGETING_WRITES_JS = """
 const p = $('Plan').first().json;
 const ev = $('Events').first().json.events;

@@ -1,6 +1,7 @@
 // ---- n8n glue (deploy.py appends this after coverage_reads_glue.js in the coverage workflow's "Plan" Code node) ----
 // Plans the night's writes from the fresh reads and the fixture provider. Writes nothing itself: the nodes after it do, when
-// write is true, in this order: contact updates, creates and their company links, the targeting events, targeting, requests.
+// write is true, in this order: creates and their company links, contact updates (targeting removals ride here, so they never
+// wait for the post), the targeting events, targeting adds (only after the post went through), requests.
 const run = $('Run settings').first().json;
 const reads = coverageReads();
 const p = planCoverage({ ...reads, provider: coverageProvider(COVERAGE_FIXTURE), now: run.now, dry_run: !run.write });

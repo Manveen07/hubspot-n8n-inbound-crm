@@ -360,14 +360,22 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, pro
       Object.assign(w.properties, { committee_seat: seats.join(";"), committee_seat_source: source });
     }
 
-  // 6. targeting: verified holders get every target, unverified ones signals only; one event per contact and seat not yet captured
+  // 6. targeting: verified holders get every target, unverified ones signals only; one event per contact and seat not yet captured.
+  // A removal (someone left, or an email no longer verified) goes out with the contact update and never waits for the event post:
+  // a sequence must not keep an address it should drop. Only an add waits for its event (`targeting`, written after the post).
   const plannedTargeting = (a, w) => {
     const seats = seatsNow(a, w);
     const want = !seats.length ? [] : isVerified(w, now) ? COVERAGE.targets : ["signals"];
-    if (cvSame("targeting", want.join(";"), cvStr(w.before.targeting))) return { targeting: null, events: [] };
-    const events = !want.length ? [] : seats.filter((s) => !done.has(`${w.id}|${s}`))
+    const had = cvList(w.before.targeting);
+    const keep = had.filter((t) => want.includes(t));
+    const adds = want.filter((t) => !had.includes(t));
+    const events = !adds.length ? [] : seats.filter((s) => !done.has(`${w.id}|${s}`))
       .map((s) => ({ contact_id: w.isNew ? null : w.id, email: cvEmail(w), company_id: w.company_id, seat: s, targeting: want.join(";"), at: iso }));
-    return { targeting: want.length ? { targeting: want.join(";"), targeting_event_at: iso } : { targeting: "" }, events };
+    return {
+      remove: keep.length < had.length ? keep.join(";") : null,
+      targeting: adds.length ? { targeting: want.join(";"), targeting_event_at: iso } : null,
+      events,
+    };
   };
 
   const updates = [];
@@ -378,6 +386,7 @@ function planCoverage({ companies = [], contacts = [], companyContacts = {}, pro
       if (w.isNew) continue;
       const properties = {};
       for (const k of CV_WRITES) if (!cvSame(k, w.properties[k], w.before[k])) properties[k] = cvStr(w.properties[k]);
+      if (t.remove !== null) properties.targeting = t.remove;
       if (Object.keys(properties).length || t.targeting) updates.push({ id: w.id, email: cvEmail(w), properties, targeting: t.targeting, events: t.events });
     }
   for (const { a, w } of creates) {
