@@ -156,3 +156,12 @@ test("CLI: writes the files to --out and prints the scope first; bad arguments e
   const ignore = fs.readFileSync(path.join(__dirname, ".gitignore"), "utf8");
   assert.match(ignore, /^coverage-out\/$/m, "the default output folder is never committed");
 });
+
+test("PORTING.md: its example seats file is valid, and it names every column the tool needs", () => {
+  const { validateSeats } = require("./coverage.js");
+  const doc = fs.readFileSync(path.join(__dirname, "PORTING.md"), "utf8");
+  const json = /```json\n([\s\S]*?)```/.exec(doc)[1];
+  assert.deepEqual(validateSeats(JSON.parse(json)), []);
+  for (const [kind, cols] of Object.entries(COLUMNS)) for (const [name, c] of Object.entries(cols)) if (c.required) assert.ok(c.headers.some((h) => doc.includes(`\`${h}\``)), `${kind}.${name}`);
+  assert.match(doc, /node coverage_offline\.js --seats <seats\.json> --companies <companies\.csv> --contacts <contacts\.csv>/);
+});
