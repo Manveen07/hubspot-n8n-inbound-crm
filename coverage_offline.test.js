@@ -210,6 +210,9 @@ test("--trust-association: no association, or one to a company not allowed, keep
     assert.deepEqual([p.counts.kept_by_association, p.skipped.non_demo_contacts, Object.keys(p.accounts[0].people).length], [0, 1, 0], JSON.stringify(associated));
   }
   assert.equal(planCoverage({ ...world, associated: { 13: ["1"] } }).counts.kept_by_association, 1);
+  const noEmail = trusted({ contactsCsv: CONTACTS.replace("cy@mailbox-planted.test", ""), peopleCsv: null });
+  const held = csvRows(noEmail.files["coverage.csv"]).find((x) => x.domain === "alpha.test" && x.seat === "budget_owner");
+  assert.deepEqual([noEmail.plan.counts.kept_by_association, held.status, held.holders], [1, "unverified", "Cy Doe <>"], "no email at all: kept by the link, never filled");
   assert.throws(() => planCoverage({ ...world, allow: null, associated: { 13: ["1"] } }), /needs an allowlist/);
   assert.throws(() => trusted({ allowText: null }), /--trust-association needs --allow/);
 });
