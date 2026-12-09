@@ -523,6 +523,59 @@ What changed on 9 Dec before these runs, beyond Task 10's branches, report secti
 - **An unlinked contact is repaired.** If linking the company failed after a create, the contact existed unlinked and the duplicate guard blocked it for good. Now the job reads the company links of every contact it found by email that no target account lists; one with no company, on the target's own domain, is linked to it (company first) and counts for its seat.
 - **A seed step to mark target accounts.** Nothing could set `abm_target` before; the coverage workflow's test trigger now takes `{ "mark_targets": [domains] }` (demo domains only, its own write gate, no job run).
 
+## Offline results, 9 Dec 2026 (account coverage on another seller's data: `coverage_offline.js`)
+
+Offline only: no deploy, no live script, no HubSpot or n8n call. The offline tool reads a seats file and CRM CSV exports and runs the same pure rules as the nightly job (`PORTING.md`). It has been run on made-up data only: the demo fixture below, and in the tests a made-up other seller on reserved `.test` domains whose seats are title words only. No real seller's data has been through it.
+
+Prediction before the run: on the demo fixture as exports (`examples/coverage/`, the world `coverage_live.js plan` models, at its run 1 clock) the tool plans exactly run 1 above. Result: held: 13 filled, 2 unverified, 3 gap; 10 creates; 5 rechecks; 6 contacts updated; 15 targeting events, as in run 1 (a test also checks every account's seats and the created emails).
+
+`node coverage_offline.js --seats seats.json --companies examples/coverage/companies.csv --contacts examples/coverage/contacts.csv --people examples/coverage/people.csv --now 2026-12-07T04:00:00Z`, exactly as printed:
+
+```
+scope: demo guard (only example.com companies and contacts are read into writes)
+clock: 2026-12-07T04:00:00.000Z
+seats: 3 (economic_buyer, operational_owner, compliance_owner)
+read: 6 companies, 15 contacts (0 linked to no company in the file), 18 people
+target accounts in scope: 6; skipped as not demo data: 0 companies, 0 contacts, 0 people
+seats now: 0 filled, 5 unverified, 0 requested, 0 left, 13 gap (0 of 6 accounts fully covered)
+seats after the plan: 13 filled, 2 unverified, 0 requested, 0 left, 3 gap (3 of 6 accounts fully covered)
+plan (nothing written anywhere): 10 contacts to create (0 over the cap of 20), 6 contacts to update (29 field changes), 0 marked left, 5 emails rechecked (0 not on the people list), 0 companies to update, 15 targeting events
+file: coverage.csv (18 rows)
+file: plan-creates.csv (10 rows)
+file: plan-updates.csv (29 rows)
+file: pages/enterprise_ae.html (AE page)
+file: pages/midmarket_ae.html (AE page)
+file: pages/smb_ae.html (AE page)
+file: pages/unowned.html (AE page)
+wrote 7 files to coverage-out
+```
+
+The first rows of `coverage-out/coverage.csv`:
+
+```
+owner,account,domain,seat,status,holders,why,status_after_plan,would_add
+enterprise_ae,Quarlton Systems,quarlton.committee.example.com,economic_buyer,gap,,no contact fits: buying role BUDGET_HOLDER (finance exec or VP); or DECISION_MAKER with the founder function at a company under 200 staff,filled,dorrit@quarlton.committee.example.com
+enterprise_ae,Quarlton Systems,quarlton.committee.example.com,operational_owner,unverified,Elena Varga <elena@quarlton.committee.example.com>,"Elena Varga: DECISION_MAKER, function sales (stored role), email unknown",filled,
+enterprise_ae,Quarlton Systems,quarlton.committee.example.com,compliance_owner,unverified,Hannah Okafor <hannah@quarlton.committee.example.com>,"Hannah Okafor: LEGAL_AND_COMPLIANCE (stored role), email unknown",filled,
+```
+
+"Seats now" has no filled seat because the exports hold no email status yet; the people list's statuses fill them in the plan. Grisholt shows under `unowned` here (no company owner in the export) where the n8n job files it under `sdr`.
+
+`python3 <dotclaude>/tools/page_lint.py` passed the four pages (0 problems each). `npm test`, the last lines as printed:
+
+```
+ℹ tests 285
+ℹ suites 0
+ℹ pass 285
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2223.716139
+```
+
+`node words_check.js` printed `words check: 140 files, 0 hits`. `python3 deploy.py --export` rebuilt the exports; across the four porting commits only the coverage code pasted into the coverage, capture, decision and funnel exports changed (`git diff --stat`), so the deployed workflows keep the demo guard (`COVERAGE.allow` is null).
+
 ## Blind review of the routing (23 Nov 2026)
 
 A fresh Claude reviewer that never saw `RULES.md` or the code routed the 20 leads from the table alone, given only one-line queue meanings (no size cut-offs): `reviewer-labels.csv`. The rules agreed with it on 18 of 20; after the L13 fix they agree on **19 of 20**. These are AI labels, not hand labels; `routed_to_by_hand` stays empty for a human labeller.
